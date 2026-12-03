@@ -19,6 +19,7 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 - **周更新**：仅叶子且状态为进行中/待启动/暂停，只编辑状态、实际完成、进展、最近更新，提交时逐行合并写回。
 - **看板**：仅统计叶子任务，9 张卡片 + 4 个 ECharts 图表。
 - **AI 分析**：生成统计 JSON（含 workload 汇总）与默认提示词，可复制或在会话中讨论。
+- **对话助手**：主面板底部常驻可折叠对话区，复用 DSH 会话；模型输出 `ledger-actions` 动作块，经用户确认后批量写入台账（新增、修改、批量改状态、递归删除）。
 - **导入导出**：CSV/JSON/Excel 导入（两阶段，校验通过整批写入），CSV/JSON 导出（18 列全列，范围为筛选命中集合）。
 
 ## 技术要点
@@ -27,6 +28,7 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 - 客户端为单 chunk `window.__ModuleLoader__.load({ id, factory })`，React/cordis 走基线外部模块。
 - `locale` 用动态 `ctx.inject(['locale'], cb)`；组件内无中英文字面量，状态枚举存储始终为中文数据值、展示走 `t()`。
 - 数据派生字段（`isLeaf`/`isDelayed`/`delayDays`）运行时计算，不持久化。
+- 对话助手通过 `ctx.sessions` 复用宿主模型能力；写操作以 `ledger-actions` 动作块表达，先校验、再人工确认、最后在单个 Dexie 事务中执行。
 
 ## 项目结构
 
@@ -34,7 +36,7 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 .
 ├── index.js                # Host 半边入口
 ├── cordis.patch.yml        # 插件注入清单
-├── src/client/             # 客户端源码（index.ts、views、db、compute 等）
+├── src/client/             # 客户端源码（index.ts、views、chat、db、compute 等）
 ├── locale/                 # 插件市场展示元数据（zh/en）
 ├── lib/client.js           # 构建产物（随仓库提交）
 ├── build.mjs               # esbuild 构建脚本

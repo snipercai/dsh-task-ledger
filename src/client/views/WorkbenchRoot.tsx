@@ -7,6 +7,7 @@ import { WeeklyUpdateView } from './WeeklyUpdateView';
 import { DashboardView } from './DashboardView';
 import { AIAnalysisView } from './AIAnalysisView';
 import { ErrorBoundary } from './ErrorBoundary';
+import { LedgerChatPanel } from './LedgerChatPanel';
 
 interface Props {
   t: Translate;
@@ -39,7 +40,12 @@ export function WorkbenchRoot(props: Props) {
         className: 'tl-tab' + (tab === key ? ' tl-tab--active' : ''),
         onClick: () => setTab(key),
       }, t(label)))),
-    // 渲染崩溃时用边界兜底，避免整块白屏；标签栏保持可用。
-    React.createElement(ErrorBoundary, null, view),
+    React.createElement('div', { className: 'tl-viewport' },
+      // 渲染崩溃时用边界兜底，避免整块白屏；标签栏保持可用。
+      React.createElement(ErrorBoundary, null, view),
+    ),
+    React.createElement(ErrorBoundary, null,
+      React.createElement(LedgerChatPanel, { t, sessions: aiServices?.sessions }),
+    ),
   );
 }

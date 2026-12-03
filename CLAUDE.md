@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账、周更新、看板与 AI 分析。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
+`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账、周更新、看板、AI 分析与底部对话助手。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
 
 ## 技术栈
 
@@ -12,6 +12,7 @@
 - DSH 插件体系：cordis 上下文、`ctx.slots.inject/register`、`window.__ModuleLoader__.load`
 - Dexie 4（IndexedDB）、Zustand 5（列宽/显隐偏好，localStorage）
 - TanStack Table / Virtual、ECharts 5、xlsx 0.18
+- 对话助手复用宿主 DSH 会话（`ctx.sessions`），不直连模型服务
 - 包管理 pnpm；构建 `node build.mjs`
 
 ## 常用命令
@@ -29,7 +30,8 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 - `cordis.patch.yml`：插件注入清单
 - `src/client/`：客户端全部源码
   - `index.ts`：注册侧栏与主面板槽位
-  - `views/`：台账 / 周更新 / 看板 / AI 分析 / 详情抽屉 / 导入弹窗
+  - `views/`：台账 / 周更新 / 看板 / AI 分析 / 底部对话助手 / 详情抽屉 / 导入弹窗
+  - `chat/`：动作协议解析、台账快照与提示词、确认后的单事务执行
   - `db.ts`：Dexie 表结构与版本迁移
   - `compute.ts` / `dashboard.ts` / `ai.ts`：派生字段、统计、提示词
   - `import.ts` / `export.ts`：CSV/JSON/Excel 两阶段导入与导出
@@ -48,11 +50,13 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 6. **统计口径**：看板只统计叶子任务；导出的范围是当前筛选命中集合。
 7. **样式**：只使用 `--dsw-alias-*` 语义 token，禁止硬编码十六进制颜色，保证深浅色主题自动切换。
 8. **无后端**：不引入服务端依赖，所有数据留在浏览器。
+9. **对话写操作**：模型只输出 `ledger-actions` 动作块；必须经客户端解析、校验和用户确认后，在单个 Dexie 事务中执行，禁止自动落库。
 
 ## 高风险区域
 
 - `src/client/db.ts` 的 Dexie 迁移：改错会造成用户本地数据不可恢复。必须新增版本并编写升级逻辑，禁止修改旧版本块。
 - `src/client/import.ts` 的两阶段导入：阶段一纯内存校验，阶段二事务写入。禁止绕过校验直接写库。
+- `src/client/chat/actions.ts` 的动作执行：必须在整批校验通过后于单个 Dexie 事务中写入，禁止绕过用户确认或拆分事务。
 - `src/client/index.ts` 的槽位注册与 `build.mjs` 的 external 列表：改错会导致宿主白屏或 React 双实例。
 
 ## 规则引用
