@@ -50,10 +50,10 @@ node build.mjs   # 产出 lib/client.js
 
 ## 备份
 
-主仓库为 GitHub；内部 GitLab 作为不定期备份，按需手动推送：
+主仓库为 GitHub。内部 GitLab 的 `main` 是保护分支，备份统一推送到 `backup` 分支：
 
 ```bash
-git push gitlab main
+git push gitlab main:backup
 ```
 
 ## 相关文档
