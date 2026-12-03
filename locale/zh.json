@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "任务台账",
+    "description": "带左侧栏入口的任务台账面板：18 字段树形台账、周更新、看板与 AI 分析，数据存于 IndexedDB。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,58 @@
+# dsh-task-ledger
+
+DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左侧栏入口与主面板，提供 18 字段树形任务台账、周更新、看板与 AI 分析，数据存于浏览器 IndexedDB（Dexie）。
+
+## 技术栈
+
+- TypeScript + React 18，esbuild 打包为单 chunk
+- DeepSeek Harness 插件体系（cordis 上下文、`ctx.slots`、`__ModuleLoader__`）
+- Dexie 4（IndexedDB）、Zustand 5、TanStack Table/Virtual、ECharts 5、xlsx 0.18
+- pnpm 管理依赖
+
+## 安装
+
+在 Harness 的 **Plugins** → **Add plugin** 中安装本目录，或使用 `dsh plugin add <本目录>`。
+
+## 功能
+
+- **任务台账**：18 列完整展示，树形结构（主键 `T-YYYYMMDD-NNN` + 展示层 `taskId`，如 `DS-01`），行内编辑、新增/子任务/编辑/物理删除（递归检查子树）、批量更新状态、筛选（命中 + 灰显祖先路径）、列显隐/列宽偏好（localStorage 持久化）、条件格式（延期/暂停/缺实际完成/超 14 天未更新/上级缺失，均引用 `--dsw-alias-*` token）。
+- **周更新**：仅叶子且状态为进行中/待启动/暂停，只编辑状态、实际完成、进展、最近更新，提交时逐行合并写回。
+- **看板**：仅统计叶子任务，9 张卡片 + 4 个 ECharts 图表。
+- **AI 分析**：生成统计 JSON（含 workload 汇总）与默认提示词，可复制或在会话中讨论。
+- **导入导出**：CSV/JSON/Excel 导入（两阶段，校验通过整批写入），CSV/JSON 导出（18 列全列，范围为筛选命中集合）。
+
+## 技术要点
+
+- 侧栏 `sidebar.panellist` 与主面板 `main` 均通过 `ctx.slots.inject()` 注册，`label` 为 thunk。
+- 客户端为单 chunk `window.__ModuleLoader__.load({ id, factory })`，React/cordis 走基线外部模块。
+- `locale` 用动态 `ctx.inject(['locale'], cb)`；组件内无中英文字面量，状态枚举存储始终为中文数据值、展示走 `t()`。
+- 数据派生字段（`isLeaf`/`isDelayed`/`delayDays`）运行时计算，不持久化。
+
+## 项目结构
+
+```text
+.
+├── index.js                # Host 半边入口
+├── cordis.patch.yml        # 插件注入清单
+├── src/client/             # 客户端源码（index.ts、views、db、compute 等）
+├── locale/                 # 插件市场展示元数据（zh/en）
+├── lib/client.js           # 构建产物（随仓库提交）
+├── build.mjs               # esbuild 构建脚本
+└── docs/                   # 架构、安全与功能说明
+```
+
+## 构建
+
+```bash
+pnpm install
+node build.mjs   # 产出 lib/client.js
+```
+
+## 相关文档
+
+- [贡献指南](CONTRIBUTING.md)
+- [系统架构](docs/ARCHITECTURE.md)
+- [安全策略](docs/SECURITY.md)
+- [功能说明](docs/DETAIL.md)
+- [变更记录](CHANGELOG.md)
+- [研发指南](docs/vibe-coding-guideline.md)

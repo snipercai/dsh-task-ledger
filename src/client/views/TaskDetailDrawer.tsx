@@ -1,0 +1,220 @@
+import React, { useMemo, useState } from 'react';
+import { suggestTaskId, validateTask } from '../compute';
+import { nextTaskId } from '../db';
+import { tr, type Translate } from '../i18n';
+import { addCustomTaskTag, addCustomTaskType, allTaskTags, allTaskTypes } from '../options';
+import {
+  joinTaskTags,
+  splitTaskTags,
+  taskTypeCode,
+  TASK_STATUSES,
+  type TaskRecord,
+  type TaskStatus,
+  type TaskTypeOption,
+} from '../types';
+
+export interface TaskDetailDrawerProps {
+  t: Translate;
+  mode: 'create' | 'edit';
+  parentId?: string | null;
+  initial?: TaskRecord | null;
+  existing: readonly TaskRecord[];
+  onClose: () => void;
+  onSave: (record: TaskRecord, isNew: boolean) => Promise<void> | void;
+}
+
+type FormState = TaskRecord;
+
+function emptyForm(parentId: string | null, existing: readonly TaskRecord[], now: string): FormState {
+  const id = nextTaskId(existing.map(r => r.id));
+  const taskType = 'SP';
+  return {
+    id,
+    parentId,
+    taskType,
+    taskId: suggestTaskId(taskType, parentId, existing),
+    name: '',
+    owner: '',
+    coOwner: '',
+    status: '待启动',
+    plannedDate: null,
+    actualDate: null,
+    workload: null,
+    progress: '',
+    riskNext: '',
+    deliverable: '',
+    taskTag: '',
+    lastUpdated: now.slice(0, 10),
+  };
+}
+
+const inlineRowStyle: React.CSSProperties = { display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' };
+const chipStyle: React.CSSProperties = { padding: '2px 10px', fontSize: 12 };
+
+export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
+  const { t, mode, parentId, initial, existing, onClose, onSave } = props;
+  const now = useMemo(() => localNow(), []);
+  const [form, setForm] = useState<FormState>(() => {
+    if (mode === 'edit' && initial) return { ...initial };
+    return emptyForm(parentId ?? null, existing, now);
+  });
+  const [issues, setIssues] = useState<string[]>([]);
+  const [typeOptions, setTypeOptions] = useState<TaskTypeOption[]>(() => allTaskTypes(existing));
+  const [tagOptions, setTagOptions] = useState<string[]>(() => allTaskTags(existing));
+  const [addingType, setAddingType] = useState(false);
+  const [newTypeCode, setNewTypeCode] = useState('');
+  const [newTypeName, setNewTypeName] = useState('');
+  const [addingTag, setAddingTag] = useState(false);
+  const [newTag, setNewTag] = useState('');
+
+  const currentParentId = mode === 'edit' && initial ? initial.parentId : (parentId ?? null);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm(f => ({ ...f, [key]: value }));
+  const setTaskType = (value: string) => setForm(f => ({
+    ...f,
+    taskType: value,
+    taskId: suggestTaskId(value, currentParentId, existing, initial?.id),
+  }));
+
+  const toggleTag = (tag: string) => setForm(f => {
+    const tags = new Set(splitTaskTags(f.taskTag));
+    if (tags.has(tag)) tags.delete(tag);
+    else tags.add(tag);
+    return { ...f, taskTag: joinTaskTags([...tags]) };
+  });
+
+  const commitNewType = () => {
+    const code = newTypeCode.trim().toUpperCase();
+    const name = newTypeName.trim();
+    if (!/^[A-Z]{1,4}$/.test(code) || !name) {
+      setIssues([tr('validation.badTaskType', { value: code || newTypeCode })]);
+      return;
+    }
+    addCustomTaskType({ code, name });
+    setTypeOptions(allTaskTypes(existing));
+    setTaskType(code);
+    setAddingType(false);
+    setNewTypeCode('');
+    setNewTypeName('');
+  };
+
+  const commitNewTag = () => {
+    const tag = newTag.trim();
+    if (!tag) return;
+    addCustomTaskTag(tag);
+    setTagOptions(allTaskTags(existing));
+    setForm(f => {
+      const tags = new Set(splitTaskTags(f.taskTag));
+      tags.add(tag);
+      return { ...f, taskTag: joinTaskTags([...tags]) };
+    });
+    setNewTag('');
+    setAddingTag(false);
+  };
+
+  const save = async () => {
+    const problems = validateTask(form, existing, { forId: initial?.id });
+    if (problems.length) {
+      setIssues(problems.map(p => tr(p.messageKey, p.params)));
+      return;
+    }
+    await onSave(form, !initial);
+    onClose();
+  };
+
+  const currentCode = taskTypeCode(form.taskType);
+  const typeList: TaskTypeOption[] = currentCode && !typeOptions.some(o => o.code === currentCode)
+    ? [...typeOptions, { code: currentCode, name: currentCode }]
+    : typeOptions;
+  const selectedTags = splitTaskTags(form.taskTag);
+  const tagList = [...new Set([...tagOptions, ...selectedTags])];
+
+  return React.createElement(
+    'div', { className: 'tl-drawer-overlay', onClick: e => { if (e.target === e.currentTarget) onClose(); } },
+    React.createElement('div', { className: 'tl-drawer' },
+      React.createElement('div', { className: 'tl-drawer-head' },
+        React.createElement('div', { className: 'tl-grow', style: { fontWeight: 600 } },
+          mode === 'create' ? t('actions.add') : t('detail.title')),
+        React.createElement('button', { className: 'tl-btn', onClick: onClose }, t('common.close')),
+      ),
+      React.createElement('div', { className: 'tl-drawer-body' },
+        issues.length > 0 && React.createElement('div', { className: 'tl-notice tl-notice--error', style: { marginBottom: 12 } },
+          issues.map((m, i) => React.createElement('div', { key: i }, m))),
+        field(t, 'id', () => React.createElement('input', { className: 'tl-input', value: form.id, disabled: true, title: t('detail.idLocked') })),
+        field(t, 'parentId', () => React.createElement('input', { className: 'tl-input', value: form.parentId ?? '', placeholder: t('common.optional'), onChange: e => set('parentId', e.target.value || null) })),
+        field(t, 'taskType', () => React.createElement(React.Fragment, null,
+          React.createElement('div', { style: inlineRowStyle },
+            React.createElement('select', {
+              className: 'tl-select', style: { flex: 1 }, value: currentCode,
+              onChange: e => {
+                if (e.target.value === '__add__') setAddingType(true);
+                else setTaskType(e.target.value);
+              },
+            },
+              typeList.map(o => React.createElement('option', { key: o.code, value: o.code }, o.name === o.code ? o.code : `${o.name}（${o.code}）`)),
+              React.createElement('option', { key: '__add__', value: '__add__' }, '＋ ' + t('detail.addType')),
+            ),
+            React.createElement('button', { type: 'button', className: 'tl-btn', onClick: () => setAddingType(v => !v) }, '＋ ' + t('detail.addType')),
+          ),
+          addingType && React.createElement('div', { style: inlineRowStyle },
+            React.createElement('input', { className: 'tl-input', style: { width: 90 }, maxLength: 4, placeholder: t('detail.typeCode'), value: newTypeCode, onChange: e => setNewTypeCode(e.target.value.toUpperCase()) }),
+            React.createElement('input', { className: 'tl-input', style: { flex: 1 }, placeholder: t('detail.typeName'), value: newTypeName, onChange: e => setNewTypeName(e.target.value) }),
+            React.createElement('button', { type: 'button', className: 'tl-btn tl-btn--primary', onClick: commitNewType }, t('common.confirm')),
+            React.createElement('button', { type: 'button', className: 'tl-btn', onClick: () => { setAddingType(false); setNewTypeCode(''); setNewTypeName(''); } }, t('common.cancel')),
+          ),
+        )),
+        field(t, 'taskId', () => React.createElement('input', { className: 'tl-input', value: form.taskId, onChange: e => set('taskId', e.target.value) })),
+        field(t, 'name', () => React.createElement('input', { className: 'tl-input', value: form.name, onChange: e => set('name', e.target.value) })),
+        field(t, 'owner', () => React.createElement('input', { className: 'tl-input', value: form.owner, onChange: e => set('owner', e.target.value) })),
+        field(t, 'coOwner', () => React.createElement('input', { className: 'tl-input', value: form.coOwner, onChange: e => set('coOwner', e.target.value) })),
+        field(t, 'status', () => React.createElement('select', { className: 'tl-select', value: form.status, onChange: e => set('status', e.target.value as TaskStatus) },
+          TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`))))),
+        field(t, 'plannedDate', () => React.createElement('input', { className: 'tl-input', type: 'date', value: form.plannedDate ?? '', onChange: e => set('plannedDate', e.target.value || null) })),
+        field(t, 'actualDate', () => React.createElement('input', { className: 'tl-input', type: 'date', value: form.actualDate ?? '', onChange: e => set('actualDate', e.target.value || null) })),
+        field(t, 'workload', () => React.createElement('input', { className: 'tl-input', type: 'number', step: '1', min: '0', value: form.workload ?? '', onChange: e => set('workload', e.target.value === '' ? null : Number(e.target.value)) })),
+        field(t, 'progress', () => React.createElement('textarea', { className: 'tl-input', rows: 3, value: form.progress, onChange: e => set('progress', e.target.value) })),
+        field(t, 'riskNext', () => React.createElement('textarea', { className: 'tl-input', rows: 3, value: form.riskNext, onChange: e => set('riskNext', e.target.value) })),
+        field(t, 'deliverable', () => React.createElement('textarea', { className: 'tl-input', rows: 2, value: form.deliverable, onChange: e => set('deliverable', e.target.value) })),
+        field(t, 'taskTag', () => React.createElement(React.Fragment, null,
+          React.createElement('div', { style: { ...inlineRowStyle, marginTop: 0 } },
+            tagList.map(tag => React.createElement('button', {
+              key: tag,
+              type: 'button',
+              className: 'tl-btn' + (selectedTags.includes(tag) ? ' tl-btn--primary' : ''),
+              style: chipStyle,
+              onClick: () => toggleTag(tag),
+            }, tag)),
+            React.createElement('button', { type: 'button', className: 'tl-btn', style: chipStyle, onClick: () => setAddingTag(v => !v) }, '＋ ' + t('detail.addTag')),
+          ),
+          addingTag && React.createElement('div', { style: inlineRowStyle },
+            React.createElement('input', { className: 'tl-input', style: { flex: 1 }, placeholder: t('detail.tagName'), value: newTag, onChange: e => setNewTag(e.target.value), onKeyDown: e => { if (e.key === 'Enter') commitNewTag(); } }),
+            React.createElement('button', { type: 'button', className: 'tl-btn tl-btn--primary', onClick: commitNewTag }, t('common.confirm')),
+            React.createElement('button', { type: 'button', className: 'tl-btn', onClick: () => { setAddingTag(false); setNewTag(''); } }, t('common.cancel')),
+          ),
+        )),
+        field(t, 'lastUpdated', () => React.createElement('input', { className: 'tl-input', type: 'date', value: form.lastUpdated ?? '', onChange: e => set('lastUpdated', e.target.value || null) })),
+      ),
+      React.createElement('div', { className: 'tl-drawer-head', style: { justifyContent: 'flex-end', borderTop: '1px solid var(--dsw-alias-border-l1)', borderBottom: 'none' } },
+        React.createElement('button', { className: 'tl-btn', onClick: onClose }, t('common.cancel')),
+        React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: save }, t('common.save')),
+      ),
+    ),
+  );
+}
+
+function field(t: Translate, key: string, render: () => React.ReactNode) {
+  return React.createElement('div', { className: 'tl-field' },
+    React.createElement('label', null, t(`columns.${key}`)),
+    render(),
+  );
+}
+
+function localNow(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day} ${hh}:${mm}`;
+}

@@ -1,0 +1,510 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { createColumnHelper, flexRender, getCoreRowModel, getExpandedRowModel, useReactTable } from '@tanstack/react-table';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { db } from '../db';
+import { daysBetween, deriveAll, subtreeIds, validateTask } from '../compute';
+import { useLiveQuery, useToday } from '../hooks';
+import { tr, type Translate } from '../i18n';
+import { downloadLog, log } from '../logger';
+import { useTablePrefs } from '../store';
+import { allTaskTypes } from '../options';
+import { COLUMN_IDS, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord, type TaskStatus } from '../types';
+import { exportCsv, exportJson } from '../export';
+import { ImportDialog } from './ImportDialog';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
+
+const ROW_HEIGHT = 40;
+const columnHelper = createColumnHelper<TaskDerived>();
+
+type EditableKind = 'text' | 'number' | 'date' | 'select';
+
+interface SelectOption { label: string; value: string }
+
+interface EditableProps {
+  value: string | number | null;
+  kind: EditableKind;
+  options?: readonly SelectOption[];
+  display?: string;
+  cellClass?: string;
+  title?: string;
+  onCommit: (raw: string) => void;
+}
+
+function EditableCell(props: EditableProps) {
+  const { value, kind, options, display, cellClass, title, onCommit } = props;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const finishedRef = useRef(false);
+  const initial = value === null || value === undefined ? '' : String(value);
+
+  const start = () => {
+    finishedRef.current = false;
+    setDraft(initial);
+    setEditing(true);
+  };
+  const commit = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setEditing(false);
+    if (draft !== initial) onCommit(draft);
+  };
+  const cancel = () => {
+    finishedRef.current = true;
+    setEditing(false);
+  };
+
+  if (editing) {
+    if (kind === 'select') {
+      return React.createElement('select', {
+        className: 'tl-cell-input',
+        autoFocus: true,
+        value: draft,
+        onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setDraft(e.target.value),
+        onBlur: commit,
+        onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape') cancel(); },
+      }, (options ?? []).map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)));
+    }
+    return React.createElement('input', {
+      className: 'tl-cell-input',
+      autoFocus: true,
+      type: kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text',
+      value: draft,
+      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
+      onBlur: commit,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter') commit();
+        else if (e.key === 'Escape') cancel();
+      },
+    });
+  }
+  return React.createElement('span', { className: cellClass, title: title, onClick: start }, (display ?? initial) || '\u00A0');
+}
+
+interface Props { t: Translate }
+
+export function TaskLedgerView(props: Props) {
+  const { t } = props;
+  const today = useToday();
+  const records = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
+  const derived = useMemo(() => {
+    try {
+      return deriveAll(records, today);
+    } catch (err) {
+      log('error', 'deriveAll', `deriveAll failed on ${records.length} records`, err);
+      throw err;
+    }
+  }, [records, today]);
+  const idSet = useMemo(() => new Set(records.map(r => r.id)), [records]);
+  const taskTypeOptions = useMemo(() => allTaskTypes(records), [records]);
+
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [drawer, setDrawer] = useState<{ mode: 'create' | 'edit'; parentId?: string | null; initial?: TaskDerived | null } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const [showColumns, setShowColumns] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const columnSizing = useTablePrefs(s => s.columnSizing);
+  const columnVisibility = useTablePrefs(s => s.columnVisibility);
+  const setColumnSizing = useTablePrefs(s => s.setColumnSizing);
+  const setColumnVisibility = useTablePrefs(s => s.setColumnVisibility);
+
+  const childrenMap = useMemo(() => {
+    const m = new Map<string, TaskDerived[]>();
+    for (const r of derived) {
+      if (!r.parentId) continue;
+      const list = m.get(r.parentId) ?? [];
+      list.push(r);
+      m.set(r.parentId, list);
+    }
+    return m;
+  }, [derived]);
+
+  const hitSet = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const active = q.length > 0 || statusFilter !== 'all';
+    if (!active) return null;
+    const hits = new Set<string>();
+    for (const r of derived) {
+      const okStatus = statusFilter === 'all' || r.status === statusFilter;
+      const okText = q.length === 0
+        || (r.name ?? '').toLowerCase().includes(q)
+        || (r.owner ?? '').toLowerCase().includes(q)
+        || (r.coOwner ?? '').toLowerCase().includes(q)
+        || (r.id ?? '').toLowerCase().includes(q)
+        || (r.taskId ?? '').toLowerCase().includes(q)
+        || (r.taskType ?? '').toLowerCase().includes(q)
+        || (r.taskTag ?? '').toLowerCase().includes(q);
+      if (okStatus && okText) hits.add(r.id);
+    }
+    return hits;
+  }, [derived, search, statusFilter]);
+
+  const visibleIds = useMemo(() => {
+    if (!hitSet) return null;
+    // 命中集合 + 祖先路径：对每个命中沿 parentId 上溯，把祖先加入可见集。
+    const ids = new Set(hitSet);
+    for (const r of derived) {
+      if (!hitSet.has(r.id)) continue;
+      let p = r.parentId;
+      while (p && !ids.has(p)) {
+        ids.add(p);
+        p = derived.find(x => x.id === p)?.parentId ?? null;
+      }
+    }
+    return ids;
+  }, [hitSet, derived]);
+
+  const roots = useMemo(() => {
+    return derived.filter(r => {
+      if (visibleIds && !visibleIds.has(r.id)) return false;
+      if (!r.parentId) return true;
+      if (!idSet.has(r.parentId)) return true; // 悬空上级：作为根渲染并标红
+      return visibleIds ? !visibleIds.has(r.parentId) : false;
+    });
+  }, [derived, visibleIds, idSet]);
+
+  const filteredChildren = useMemo(() => {
+    if (!visibleIds) return childrenMap;
+    const m = new Map<string, TaskDerived[]>();
+    for (const [pid, list] of childrenMap) {
+      const kept = list.filter(r => visibleIds.has(r.id));
+      if (kept.length) m.set(pid, kept);
+    }
+    return m;
+  }, [childrenMap, visibleIds]);
+
+  const selectableIds = useMemo(() => {
+    return derived.filter(r => {
+      if (visibleIds && !visibleIds.has(r.id)) return false;
+      if (hitSet && !hitSet.has(r.id)) return false;
+      return true;
+    }).map(r => r.id);
+  }, [derived, visibleIds, hitSet]);
+
+  const patchCell = (id: string, field: keyof TaskDerived, raw: string) => {
+    const record = records.find(r => r.id === id);
+    if (!record) return;
+    // 日期/数值空串转 null；文本字段保持空串，避免 null 在筛选/展示中崩溃。
+    const isDate = field === 'plannedDate' || field === 'actualDate' || field === 'lastUpdated';
+    const value: unknown = field === 'workload' ? (raw === '' ? null : Number(raw))
+      : isDate ? (raw === '' ? null : raw)
+      : raw;
+    const next = { ...record, [field]: value } as TaskDerived;
+    const problems = validateTask(next, records, { forId: id });
+    if (problems.length) {
+      setNotice({ text: tr('validation.editReverted') + ': ' + problems.map(p => tr(p.messageKey, p.params)).join('; '), error: true });
+      return;
+    }
+    void db.tasks.update(id, { [field]: value } as Partial<TaskDerived>);
+  };
+
+  const columns = useMemo(() => {
+    const editableStatus: ColumnId[] = ['taskType', 'taskId', 'name', 'owner', 'coOwner', 'status', 'plannedDate', 'actualDate', 'workload', 'progress', 'riskNext', 'deliverable', 'taskTag', 'lastUpdated'];
+    const defs: any[] = [];
+
+    defs.push(columnHelper.display({
+      id: '__select',
+      size: 32,
+      header: () => {
+        const all = selectableIds.length > 0 && selectableIds.every(id => selected.has(id));
+        return React.createElement('input', {
+          type: 'checkbox', className: 'tl-checkbox', checked: all,
+          onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+            setSelected(prev => {
+              const n = new Set(prev);
+              for (const id of selectableIds) { if (e.target.checked) n.add(id); else n.delete(id); }
+              return n;
+            });
+          },
+        });
+      },
+      cell: info => React.createElement('input', {
+        type: 'checkbox', className: 'tl-checkbox',
+        disabled: !!(hitSet && !hitSet.has(info.row.original.id)),
+        checked: selected.has(info.row.original.id),
+        onChange: e => {
+          const id = info.row.original.id;
+          setSelected(prev => {
+            const n = new Set(prev);
+            if (e.target.checked) n.add(id); else n.delete(id);
+            return n;
+          });
+        },
+      }),
+      enableResizing: false,
+    }));
+
+    for (const colId of COLUMN_IDS) {
+      const isName = colId === 'name';
+      const editable = editableStatus.includes(colId);
+      const kind: EditableKind = colId === 'status' || colId === 'taskType' ? 'select'
+        : colId === 'workload' ? 'number'
+        : colId === 'plannedDate' || colId === 'actualDate' || colId === 'lastUpdated' ? 'date'
+        : 'text';
+      defs.push(columnHelper.accessor(colId as any, {
+        id: colId,
+        header: info => React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
+          React.createElement('span', { style: { flex: 1 } }, t(`columns.${colId}`)),
+          React.createElement('div', {
+            onMouseDown: info.header.getResizeHandler(),
+            onTouchStart: info.header.getResizeHandler(),
+            style: { width: 6, cursor: 'col-resize', alignSelf: 'stretch' },
+          })),
+        size: colId === 'name' ? 260
+          : colId === 'id' ? 150
+          : colId === 'parentId' ? 150
+          : colId === 'taskType' ? 140
+          : colId === 'delayDays' || colId === 'isLeaf' ? 90
+          : 130,
+        enableResizing: true,
+        cell: info => {
+          const row = info.row.original;
+          const value = row[colId as keyof TaskDerived];
+          let cellClass = '';
+          if (colId === 'parentId' && row.parentId && !idSet.has(row.parentId)) cellClass = 'tl-cell--error';
+          if (colId === 'actualDate' && row.status === '已完成' && !row.actualDate) cellClass = 'tl-cell--error';
+          if (colId === 'lastUpdated') {
+            const d = row.lastUpdated ? row.lastUpdated.slice(0, 10) : null;
+            if (!d || daysBetween(d, today) > 14) cellClass = 'tl-cell--warn';
+          }
+          if (colId === 'delayDays' && row.delayDays > 0) cellClass = 'tl-cell--warn';
+          if (isName) {
+            const kids = filteredChildren.get(row.id) ?? [];
+            const hasKids = kids.length > 0;
+            const isExpanded = !!info.row.getIsExpanded();
+            return React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
+              hasKids
+                ? React.createElement('span', { className: 'tl-expand', onClick: () => info.row.toggleExpanded() }, isExpanded ? '▾' : '▸')
+                : React.createElement('span', { className: 'tl-expand', style: { visibility: 'hidden' } }, '▸'),
+              editable
+                ? React.createElement(EditableCell, {
+                    value: value as string | number | null, kind: 'text',
+                    title: String(value ?? ''), cellClass,
+                    onCommit: raw => patchCell(row.id, 'name', raw),
+                  })
+                : React.createElement('span', { className: cellClass }, String(value ?? '')),
+              React.createElement('span', { style: { flex: 1 } }),
+              React.createElement('button', {
+                className: 'tl-btn', title: t('actions.addChild'),
+                style: { padding: '0 6px', fontSize: 11 },
+                onClick: (e: React.MouseEvent) => { e.stopPropagation(); setDrawer({ mode: 'create', parentId: row.id }); },
+              }, '＋'),
+              React.createElement('button', {
+                className: 'tl-btn', title: t('actions.edit'),
+                style: { padding: '0 6px', fontSize: 11, marginLeft: 4 },
+                onClick: (e: React.MouseEvent) => { e.stopPropagation(); setDrawer({ mode: 'edit', initial: row }); },
+              }, '✎'),
+            );
+          }
+          if (!editable) {
+            if (colId === 'isLeaf') {
+              const label = row.isLeaf ? t('common.yes') : t('common.no');
+              return React.createElement('span', { className: cellClass, title: label }, label);
+            }
+            if (colId === 'delayDays') {
+              const v = row.delayDays > 0 ? String(row.delayDays) : '';
+              return React.createElement('span', { className: cellClass, title: v }, v || '\u00A0');
+            }
+            const display = value === null || value === undefined ? '' : String(value);
+            return React.createElement('span', { className: cellClass, title: display }, display || '\u00A0');
+          }
+          let options: readonly SelectOption[] | undefined;
+          let displayValue: string | number | null = value as string | number | null;
+          let selectDisplay: string | undefined;
+          if (colId === 'status') {
+            options = TASK_STATUSES.map(s => ({ label: t(`status.${s}`), value: s }));
+            displayValue = value as string;
+            selectDisplay = t(`status.${value as string}`);
+          }
+          if (colId === 'taskType') {
+            options = taskTypeOptions.map(o => ({ label: o.name === o.code ? o.code : `${o.name}（${o.code}）`, value: o.code }));
+            displayValue = value as string;
+            selectDisplay = taskTypeLabel(value, taskTypeOptions);
+          }
+          return React.createElement(EditableCell, {
+            value: displayValue, kind, options, display: selectDisplay, cellClass,
+            title: selectDisplay ?? String(displayValue ?? ''), onCommit: raw => patchCell(row.id, colId, raw),
+          });
+        },
+      }));
+    }
+    return defs;
+  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions]);
+
+  const table = useReactTable({
+    data: roots,
+    columns,
+    state: { expanded, columnVisibility, columnSizing },
+    onExpandedChange: setExpanded,
+    onColumnVisibilityChange: setColumnVisibility,
+    onColumnSizingChange: setColumnSizing,
+    getSubRows: row => filteredChildren.get(row.id) ?? [],
+    getCoreRowModel: getCoreRowModel(),
+    getExpandedRowModel: getExpandedRowModel(),
+    autoResetExpanded: false,
+    columnResizeMode: 'onChange',
+  });
+
+  const rows = table.getRowModel().rows;
+  const parentRef = useRef<HTMLDivElement | null>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 16,
+  });
+
+  const doDelete = () => {
+    if (selected.size === 0) return;
+    const toDelete = new Set(selected);
+    for (const id of selected) {
+      for (const d of subtreeIds(id, records)) toDelete.add(d);
+    }
+    if (!window.confirm(tr('validation.deleteConfirm', { count: String(selected.size) }))) return;
+    void db.transaction('rw', db.tasks, async () => {
+      await db.tasks.bulkDelete(Array.from(toDelete));
+    }).then(() => {
+      setSelected(new Set());
+      setNotice({ text: tr('actions.deleted', { count: String(toDelete.size) }) });
+    });
+  };
+
+  const doBatchStatus = (status: TaskStatus) => {
+    if (selected.size === 0) return;
+    const problems: string[] = [];
+    const ids: string[] = [];
+    for (const id of selected) {
+      const r = records.find(x => x.id === id);
+      if (!r) continue;
+      const issues = validateTask({ ...r, status }, records, { forId: id });
+      if (issues.length) problems.push(...issues.map(p => tr(p.messageKey, p.params)));
+      ids.push(id);
+    }
+    if (problems.length) {
+      setNotice({ text: tr('validation.batchRejected') + ': ' + problems.join('; '), error: true });
+      return;
+    }
+    void db.transaction('rw', db.tasks, async () => {
+      for (const id of ids) await db.tasks.update(id, { status });
+    }).then(() => {
+      setSelected(new Set());
+      setNotice({ text: tr('actions.batchUpdated', { count: String(ids.length) }) });
+    });
+  };
+
+  const openImport = () => setImportOpen(true);
+  const doImport = async (rows: TaskRecord[]) => {
+    log('info', 'import', `importing ${rows.length} rows`);
+    try {
+      await db.transaction('rw', db.tasks, async () => { await db.tasks.bulkAdd(rows); });
+    } catch (err) {
+      log('error', 'import', `bulkAdd failed (${rows.length} rows)`, err);
+      throw err;
+    }
+    log('info', 'import', `imported ${rows.length} rows ok`);
+    setNotice({ text: tr('import.success', { count: String(rows.length) }) });
+  };
+
+  const doExport = (format: 'csv' | 'json') => {
+    const scope = hitSet ? derived.filter(r => hitSet.has(r.id)) : derived;
+    if (format === 'csv') exportCsv(scope);
+    else exportJson(scope);
+    setNotice({ text: tr('export.success', { count: String(scope.length) }) });
+  };
+
+  const rowClass = (row: TaskDerived): string => {
+    const cls = ['tl-row'];
+    if (row.isDelayed === '是') cls.push('tl-row--delayed');
+    else if (row.status === '暂停') cls.push('tl-row--paused');
+    if (hitSet && !hitSet.has(row.id)) cls.push('tl-row--ancestor');
+    if (selected.has(row.id)) cls.push('tl-row--selected');
+    return cls.join(' ');
+  };
+
+  const virtualItems = rowVirtualizer.getVirtualItems();
+  const totalSize = rowVirtualizer.getTotalSize();
+
+  return React.createElement('div', { className: 'tl-root' },
+    React.createElement('div', { className: 'tl-toolbar' },
+      React.createElement('input', { className: 'tl-input', placeholder: t('filter.placeholder'), value: search, onChange: e => setSearch(e.target.value), style: { width: 220 } }),
+      React.createElement('select', { className: 'tl-select', value: statusFilter, onChange: e => setStatusFilter(e.target.value) },
+        React.createElement('option', { value: 'all' }, t('filter.all')),
+        TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`)))),
+      React.createElement('button', { className: 'tl-btn', onClick: () => { setExpanded({}); } }, t('actions.collapseAll')),
+      React.createElement('button', { className: 'tl-btn', onClick: () => { const all: Record<string, boolean> = {}; records.forEach(r => { if (childrenMap.has(r.id)) all[r.id] = true; }); setExpanded(all); } }, t('actions.expandAll')),
+      React.createElement('div', { className: 'tl-grow' }),
+      React.createElement('button', { className: 'tl-btn', onClick: () => setShowColumns(v => !v) }, t('actions.columns')),
+      React.createElement('button', { className: 'tl-btn', disabled: selected.size === 0, onClick: () => doBatchStatus('进行中') }, t('status.进行中')),
+      React.createElement('button', { className: 'tl-btn', disabled: selected.size === 0, onClick: () => doBatchStatus('已完成') }, t('status.已完成')),
+      React.createElement('button', { className: 'tl-btn', disabled: selected.size === 0, onClick: doDelete }, t('actions.delete')),
+      React.createElement('button', { className: 'tl-btn', onClick: () => doExport('csv') }, t('export.csv')),
+      React.createElement('button', { className: 'tl-btn', onClick: () => doExport('json') }, t('export.json')),
+      React.createElement('button', { className: 'tl-btn', onClick: downloadLog }, t('log.export')),
+      React.createElement('button', { className: 'tl-btn', onClick: openImport }, t('actions.import')),
+      React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: () => setDrawer({ mode: 'create', parentId: null }) }, t('actions.add')),
+    ),
+    notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
+    showColumns && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+      React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
+        table.getAllLeafColumns().filter(c => c.id !== '__select').map(col => React.createElement('label', { key: col.id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
+          React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: col.getIsVisible(), onChange: col.getToggleVisibilityHandler() }),
+          t(`columns.${col.id}`))))),
+    React.createElement('div', { className: 'tl-table-wrap', ref: parentRef },
+      React.createElement('div', { style: { height: totalSize, position: 'relative', minWidth: '100%' } },
+        React.createElement('table', { className: 'tl-table' },
+          React.createElement('thead', null,
+            table.getHeaderGroups().map(hg => React.createElement('tr', { key: hg.id },
+              hg.headers.map(header => React.createElement('th', {
+                key: header.id,
+                className: 'tl-th' + (header.column.id === 'name' || header.column.id === '__select' ? ' tl-th--sticky' : ''),
+                style: {
+                  width: header.getSize(),
+                  minWidth: header.column.id === 'name' ? 260 : header.getSize(),
+                  ...(header.column.id === 'name' || header.column.id === '__select' ? { left: header.column.id === 'name' ? 32 : 0 } : {}),
+                },
+              }, flexRender(header.column.columnDef.header, header.getContext())))))),
+          React.createElement('tbody', null,
+            virtualItems.length > 0 && React.createElement('tr', { style: { height: virtualItems[0].start } }),
+            virtualItems.map(vi => {
+              const row = rows[vi.index];
+              return React.createElement('tr', { key: row.id, className: rowClass(row.original), style: { height: ROW_HEIGHT } },
+                row.getVisibleCells().map(cell => React.createElement('td', {
+                  key: cell.id,
+                  className: 'tl-td' + (cell.column.id === 'name' || cell.column.id === '__select' ? ' tl-td--sticky' : ''),
+                  style: {
+                    width: cell.column.getSize(),
+                    minWidth: cell.column.id === 'name' ? 260 : cell.column.getSize(),
+                    ...(cell.column.id === 'name' || cell.column.id === '__select' ? { left: cell.column.id === 'name' ? 32 : 0 } : {}),
+                  },
+                }, flexRender(cell.column.columnDef.cell, cell.getContext()))));
+            }),
+            virtualItems.length > 0 && React.createElement('tr', { style: { height: Math.max(0, totalSize - virtualItems[virtualItems.length - 1].end) } }),
+          ),
+        ),
+      ),
+      rows.length === 0 && React.createElement('div', { className: 'tl-empty' }, t('common.empty')),
+    ),
+    drawer && React.createElement(TaskDetailDrawer, {
+      t,
+      mode: drawer.mode,
+      parentId: drawer.parentId,
+      initial: (drawer.initial ?? null) as any,
+      existing: records,
+      onClose: () => setDrawer(null),
+      onSave: async (record, isNew) => {
+        if (isNew) await db.tasks.add(record);
+        else await db.tasks.update(record.id, record);
+      },
+    }),
+    importOpen && React.createElement(ImportDialog, {
+      t,
+      existing: records,
+      onClose: () => setImportOpen(false),
+      onImport: doImport,
+    }),
+  );
+}
+

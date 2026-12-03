@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Task Ledger",
+    "description": "Left-sidebar task ledger panel: 18-field tree, weekly update, dashboard and AI analysis, stored in IndexedDB.",
+    "detail": "docs/DETAIL.md"
+  }
+}

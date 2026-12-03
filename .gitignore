@@ -1,0 +1,75 @@
+# === 依赖目录 ===
+node_modules/
+vendor/
+.venv/
+venv/
+__pycache__/
+.pip/
+.bundle/
+vendor/bundle/
+
+# === 构建产物与临时文件 ===
+dist/
+build/
+target/
+out/
+tmp/
+temp/
+.cache/
+*.egg-info/
+*.pyc
+*.pyo
+*.class
+
+# lib/client.js 是插件分发所需的构建产物，随仓库提交，不在此忽略
+
+# === 环境变量文件 ===
+.env*
+!.env.example
+
+# === IDE 与编辑器 ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# === AI 工具配置 ===
+.trae/
+.cursor/
+.copilot/
+.claude/settings.local.json
+.codex/
+.aider*
+
+# === 操作系统文件 ===
+.DS_Store
+.DS_Store?
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# === 日志文件 ===
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# === 测试与覆盖率 ===
+coverage/
+.nyc_output/
+htmlcov/
+.coverage
+*.lcov
+
+# === 其他 ===
+*.bak
+*.tmp
+*.temp
+*.pid
+*.seed
+*.pid.lock

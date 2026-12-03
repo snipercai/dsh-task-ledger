@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+本文件是 AI 进入本项目的上下文入口。只记录必须每次加载的信息，详细规范见 `docs/`。
+
+## 项目速览
+
+`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账、周更新、看板与 AI 分析。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
+
+## 技术栈
+
+- TypeScript + React 18（纯客户端），esbuild 打包为单 chunk
+- DSH 插件体系：cordis 上下文、`ctx.slots.inject/register`、`window.__ModuleLoader__.load`
+- Dexie 4（IndexedDB）、Zustand 5（列宽/显隐偏好，localStorage）
+- TanStack Table / Virtual、ECharts 5、xlsx 0.18
+- 包管理 pnpm；构建 `node build.mjs`
+
+## 常用命令
+
+```bash
+pnpm install        # 安装依赖
+node build.mjs      # 构建 lib/client.js（唯一产物）
+```
+
+仓库尚未配置 lint / test / typecheck 脚本。改动后至少执行构建，确认无编译错误。
+
+## 项目结构
+
+- `index.js`：Host 半边，导出空 `apply()`
+- `cordis.patch.yml`：插件注入清单
+- `src/client/`：客户端全部源码
+  - `index.ts`：注册侧栏与主面板槽位
+  - `views/`：台账 / 周更新 / 看板 / AI 分析 / 详情抽屉 / 导入弹窗
+  - `db.ts`：Dexie 表结构与版本迁移
+  - `compute.ts` / `dashboard.ts` / `ai.ts`：派生字段、统计、提示词
+  - `import.ts` / `export.ts`：CSV/JSON/Excel 两阶段导入与导出
+  - `i18n.ts` + `locales/`：中英文词典
+- `locale/`：插件市场展示元数据（zh/en）
+- `lib/client.js`：构建产物，随仓库提交
+- `docs/`：架构、安全、功能说明等文档
+
+## 关键约定
+
+1. **槽位注册**：侧栏 `sidebar.panellist` 与主面板 `main` 均通过 `ctx.slots.inject()` 注册，`label` 必须是 thunk。
+2. **构建形态**：客户端必须是单 chunk，以 `window.__ModuleLoader__.load({ id, factory })` 包装；`react`、`react-dom`、`cordis`、`@deepseek-ai/*` 为外部模块，不得打包进产物。
+3. **i18n**：组件内禁止写中英文字面量；状态枚举在存储中始终为中文数据值，展示统一走 `t()`；locale 服务缺失时中文兜底。
+4. **数据派生**：`isLeaf` / `isDelayed` / `delayDays` 运行时计算，不持久化；延期判定必须显式传入 `today`，不在函数内部取当前时间。
+5. **Dexie 迁移**：已发布的 `version(N)` 块不可修改，只允许追加 `version(N+1)`。
+6. **统计口径**：看板只统计叶子任务；导出的范围是当前筛选命中集合。
+7. **样式**：只使用 `--dsw-alias-*` 语义 token，禁止硬编码十六进制颜色，保证深浅色主题自动切换。
+8. **无后端**：不引入服务端依赖，所有数据留在浏览器。
+
+## 高风险区域
+
+- `src/client/db.ts` 的 Dexie 迁移：改错会造成用户本地数据不可恢复。必须新增版本并编写升级逻辑，禁止修改旧版本块。
+- `src/client/import.ts` 的两阶段导入：阶段一纯内存校验，阶段二事务写入。禁止绕过校验直接写库。
+- `src/client/index.ts` 的槽位注册与 `build.mjs` 的 external 列表：改错会导致宿主白屏或 React 双实例。
+
+## 规则引用
+
+- 贡献流程、分支与提交规范：`CONTRIBUTING.md`
+- 架构与模块依赖：`docs/ARCHITECTURE.md`
+- 安全红线：`docs/SECURITY.md`
+- 功能与使用说明：`docs/DETAIL.md`
+- 团队研发指南：`docs/vibe-coding-guideline.md`

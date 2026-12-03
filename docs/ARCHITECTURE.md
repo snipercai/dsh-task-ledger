@@ -1,0 +1,153 @@
+# 系统架构
+
+## 架构概览
+
+`dsh-task-ledger` 是 DeepSeek Harness（DSH）的客户端插件。它不提供后端服务，而是通过 DSH 的槽位系统挂载到宿主界面，使用浏览器 IndexedDB 保存任务数据。
+
+设计目标：
+
+- **零后端**：所有任务数据留在用户浏览器，插件停用或关闭页面不丢数据。
+- **跟随宿主主题与语言**：颜色全部走语义 token，文案走 locale 服务。
+- **可独立分发**：`lib/client.js` 为单 chunk 产物，安装目录即可使用。
+
+## 系统架构图
+
+```mermaid
+flowchart TB
+  subgraph HOST["DeepSeek Harness 宿主"]
+    HOSTHALF["index.js<br/>export function apply()"]
+    LOADER["window.__ModuleLoader__"]
+    SLOTS["槽位系统<br/>sidebar.panellist / main"]
+    LOCALE["locale 服务（可选）"]
+  end
+
+  subgraph CLIENT["lib/client.js（单 chunk）"]
+    ENTRY["src/client/index.ts"]
+    ROOT["WorkbenchRoot"]
+    LEDGER["TaskLedgerView"]
+    WEEKLY["WeeklyUpdateView"]
+    DASH["DashboardView"]
+    AI["AIAnalysisView"]
+    IO["import.ts / export.ts"]
+    COMPUTE["compute.ts / dashboard.ts / ai.ts"]
+    DB["db.ts（Dexie）"]
+  end
+
+  subgraph STORAGE["浏览器存储与第三方库"]
+    IDB[("IndexedDB<br/>dsh-task-ledger")]
+    LS[("localStorage<br/>列偏好 / 自定义选项 / 日志")]
+    ECH["ECharts"]
+    XLSX["xlsx"]
+  end
+
+  HOSTHALF --> LOADER
+  LOADER --> ENTRY
+  ENTRY -->|ctx.slots.register| SLOTS
+  ENTRY -.->|ctx.inject 动态获取| LOCALE
+  SLOTS --> ROOT
+  ROOT --> LEDGER
+  ROOT --> WEEKLY
+  ROOT --> DASH
+  ROOT --> AI
+  LEDGER --> IO
+  LEDGER --> COMPUTE
+  WEEKLY --> DB
+  LEDGER --> DB
+  DASH --> COMPUTE
+  AI --> COMPUTE
+  COMPUTE --> DB
+  DB --> IDB
+  LEDGER --> LS
+  DASH --> ECH
+  IO --> XLSX
+```
+
+## 模块划分与依赖关系
+
+| 模块 | 职责 | 依赖方向 |
+| ---- | ---- | -------- |
+| `index.js` | Host 半边入口，当前为空实现 | 无 |
+| `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
+| `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
+| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载四个视图与错误边界 | → 各视图 |
+| `views/TaskLedgerView.tsx` | 台账主表格：筛选、行内编辑、批量操作、列偏好 | → db、compute、import/export |
+| `views/WeeklyUpdateView.tsx` | 周更新：筛选叶子任务并逐行写回 | → db、compute |
+| `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
+| `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
+| `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉 | → compute、options |
+| `views/ImportDialog.tsx` | 导入向导：字段映射、预览、错误提示 | → import |
+| `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
+| `db.ts` | Dexie 表结构、版本迁移、任务 ID 生成 | → types、compute |
+| `compute.ts` | 日期工具、延期判定、叶子判定、派生、校验、建议任务 ID | → types |
+| `dashboard.ts` | 叶子任务统计与图表 option 构建 | → types |
+| `ai.ts` | 统计 JSON 与默认提示词生成 | → types |
+| `import.ts` | CSV 解析、字段映射、两阶段导入 | → types、compute |
+| `export.ts` | CSV/JSON 序列化与浏览器下载 | → types |
+| `types.ts` | 持久化类型、状态/类型/标签预置、18 列定义 | 无 |
+| `options.ts` | 自定义任务类型/标签（localStorage） | → types |
+| `store.ts` | Zustand：列宽/显隐偏好（localStorage） | 无 |
+| `hooks.ts` | 实时查询与今日日期 Hook | → db、compute |
+| `i18n.ts` + `locales/` | 中英文词典、`t` 绑定、中文兜底 | 宿主 locale 服务 |
+| `logger.ts` | 环形缓冲日志、全局异常捕获、导出日志 | 无 |
+| `styles.ts` | 组件样式，全部引用 `--dsw-alias-*` | 无 |
+
+依赖原则：视图只依赖数据与纯函数模块；`db.ts` 不依赖视图；`compute.ts`、`dashboard.ts`、`ai.ts` 为纯函数模块，不访问 DOM 与存储。
+
+## 数据流
+
+### 启动与渲染
+
+1. 宿主加载 `cordis.patch.yml`，注入插件并调用 `index.js` 的 `apply()`。
+2. 客户端 bundle 执行 `apply(ctx)`：安装日志器 → 注册词典 → 注册槽位。
+3. 宿主将 `WorkbenchRoot` 渲染到 `main` 槽位，`PanelIcon` 渲染到侧栏。
+4. `useLiveQuery` 订阅 `db.tasks`，数据变化自动触发重新渲染。
+5. `deriveAll` 计算 `isLeaf` / `isDelayed` / `delayDays`，供各视图使用。
+
+### 任务编辑
+
+1. 行内编辑或详情抽屉产生字段变更。
+2. `validateTask` 做字段校验（必填、枚举、任务 ID 格式、上级是否存在等）。
+3. 校验通过后写入 Dexie；失败则展示错误，不落库。
+4. Dexie 变更经 live query 回流到所有视图。
+
+### 导入
+
+两阶段设计，保证不会写入半批数据：
+
+1. 阶段一：解析文件（CSV/JSON/Excel）→ 猜测字段映射 → 内存清洗 → 逐行校验 → 自动生成缺失任务 ID。
+2. 阶段二：用户确认后在事务中 `bulkAdd`；任一行冲突则整批回滚。
+
+### 导出
+
+以当前筛选命中集合为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
+
+### 看板与 AI 分析
+
+- 看板：仅取叶子任务 → `buildStats` 汇总 → 生成 ECharts option → 渲染。
+- AI 分析：同样基于叶子任务统计，`buildStatsJson` 生成 JSON，`buildDefaultPrompt` 生成提示词，用户可复制或发送到当前会话。
+
+## 关键设计决策
+
+| 决策 | 原因 |
+| ---- | ---- |
+| 客户端单 chunk + 外部模块 | DSH 通过 `__ModuleLoader__` 加载插件；React/cordis 由宿主提供，避免双实例 |
+| 状态枚举以中文持久化 | 历史数据兼容；展示层经 i18n 翻译，存储值不随语言变化 |
+| 派生字段不落库 | 避免数据冗余与不一致；延期依赖显式传入的 `today`，便于测试和跨日刷新 |
+| Dexie 版本只增不改 | 保护用户本地数据，迁移可回放 |
+| 看板只统计叶子任务 | 父任务为汇总节点，避免重复计数 |
+| 导入两阶段 | 先校验后写入，整批事务保证一致性 |
+| 颜色使用语义 token | 自动适配宿主深浅色主题，避免硬编码颜色 |
+| 数据仅存浏览器 | 无后端依赖，降低部署与安全面 |
+
+## 外部依赖
+
+| 依赖 | 用途 | 引入方式 |
+| ---- | ---- | -------- |
+| `@deepseek-ai/dsh` | 宿主与客户端运行时 | peer dependency，外部模块 |
+| `react` / `react-dom` | 视图渲染 | 宿主提供，外部模块 |
+| `cordis` | 插件上下文 | 宿主提供，外部模块 |
+| `dexie` | IndexedDB 封装 | 打包进 chunk |
+| `@tanstack/react-table` / `@tanstack/react-virtual` | 表格与虚拟滚动 | 打包进 chunk |
+| `zustand` | 列偏好状态 | 打包进 chunk |
+| `echarts` | 看板图表 | 打包进 chunk |
+| `xlsx` | Excel 导入解析 | 打包进 chunk |
