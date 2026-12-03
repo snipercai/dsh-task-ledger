@@ -48,6 +48,14 @@ pnpm install
 node build.mjs   # 产出 lib/client.js
 ```
 
+## 备份
+
+主仓库为 GitHub；内部 GitLab 作为不定期备份，按需手动推送：
+
+```bash
+git push gitlab main
+```
+
 ## 相关文档
 
 - [贡献指南](CONTRIBUTING.md)
