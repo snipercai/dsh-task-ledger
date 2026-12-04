@@ -129,14 +129,53 @@ table.tl-import-table { border-collapse: separate; border-spacing: 0; font-size:
 .tl-msg--system { align-self: center; max-width: 90%; padding: 2px 6px; font-size: 11px; color: var(--dsw-alias-label-secondary); background: transparent; }
 .tl-msg--error { color: var(--dsw-alias-state-error-primary); }
 .tl-msg--pending { color: var(--dsw-alias-label-secondary); font-style: italic; }
-.tl-chat-input { display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.tl-chat-input { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--dsw-alias-border-l1); }
 .tl-chat-input textarea {
-  flex: 1; height: 52px; box-sizing: border-box; resize: none; padding: 6px 8px;
+  width: 100%; height: 48px; box-sizing: border-box; resize: none; padding: 6px 8px;
   border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px;
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
   font-size: 12px; font-family: inherit;
 }
 .tl-chat-input textarea:disabled { opacity: .6; }
+.tl-chat-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tl-chat-toolbar .tl-btn { padding: 3px 9px; }
+.tl-model-select {
+  max-width: 180px; padding: 3px 6px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-size: 11px;
+}
+.tl-model-select--button { cursor: pointer; font-family: inherit; }
+.tl-model-select--button:disabled { cursor: default; opacity: .6; }
+.tl-chat-files { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tl-file-chip {
+  display: flex; align-items: center; gap: 6px; flex: 0 0 auto; max-width: 260px;
+  padding: 2px 6px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 11px;
+}
+.tl-file-chip--error { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.tl-file-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-primary); }
+.tl-file-meta { flex: 0 0 auto; }
+.tl-chat--dragging { outline: 2px dashed var(--dsw-alias-brand-primary); outline-offset: -4px; }
+.tl-skill-menu {
+  position: absolute; left: 12px; right: 12px; bottom: calc(100% - 4px); z-index: 30;
+  max-height: 200px; overflow-y: auto; padding: 4px;
+  background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--dsw-alias-bg-overlay) 35%, transparent);
+}
+.tl-skill-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary); font-size: 12px; text-align: left; cursor: pointer; }
+.tl-skill-item--active, .tl-skill-item:hover { background: var(--dsw-alias-bg-layer-2); }
+.tl-skill-name { flex: 0 0 auto; color: var(--dsw-alias-brand-primary); }
+.tl-skill-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.tl-skill-badge { flex: 0 0 auto; padding: 0 4px; border-radius: 4px; border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); font-size: 10px; }
+.tl-skill-empty { padding: 6px 8px; color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.tl-file-action { padding: 0 4px; border: none; background: transparent; color: inherit; font-size: 11px; cursor: pointer; }
+.tl-file-action:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }
+.tl-btn--recording { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.tl-msg-files { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.tl-msg-file {
+  max-width: 100%; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary);
+  font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .tl-plan-row { padding: 8px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); }
 .tl-plan-row:last-child { border-bottom: none; }
 .tl-plan-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }

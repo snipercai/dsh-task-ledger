@@ -45,7 +45,15 @@ export function WorkbenchRoot(props: Props) {
       React.createElement(ErrorBoundary, null, view),
     ),
     React.createElement(ErrorBoundary, null,
-      React.createElement(LedgerChatPanel, { t, sessions: aiServices?.sessions }),
+      React.createElement(LedgerChatPanel, {
+        t,
+        sessions: aiServices?.sessions,
+        fileUpload: aiServices?.fileUpload,
+        modelDirectories: aiServices?.modelDirectories,
+        speech: aiServices?.speech,
+        skills: aiServices?.skills,
+        sessionHome: aiServices?.sessionHome,
+      }),
     ),
   );
 }
