@@ -32,12 +32,13 @@ flowchart TB
     CHAT["LedgerChatPanel"]
     IO["import.ts / export.ts"]
     COMPUTE["compute.ts / dashboard.ts / ai.ts"]
+    FILTER["filter.ts / views/FilterPanel.tsx"]
     DB["db.ts（Dexie）"]
   end
 
   subgraph STORAGE["浏览器存储与第三方库"]
     IDB[("IndexedDB<br/>dsh-task-ledger")]
-    LS[("localStorage<br/>列偏好 / 自定义选项 / 日志")]
+    LS[("localStorage<br/>列偏好 / 筛选条件 / 自定义选项 / 日志")]
     ECH["ECharts"]
     XLSX["xlsx"]
   end
@@ -55,6 +56,8 @@ flowchart TB
   CHAT -.->|发送提示词 / 订阅事件| SESS
   LEDGER --> IO
   LEDGER --> COMPUTE
+  LEDGER --> FILTER
+  FILTER --> COMPUTE
   WEEKLY --> DB
   LEDGER --> DB
   DASH --> COMPUTE
@@ -76,7 +79,8 @@ flowchart TB
 | `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
 | `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
 | `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
-| `views/TaskLedgerView.tsx` | 台账主表格：筛选、行内编辑、批量操作、列偏好 | → db、compute、import/export |
+| `views/TaskLedgerView.tsx` | 台账主表格：搜索/状态快速过滤、高级筛选、行内编辑、批量操作、列偏好 | → db、compute、filter、import/export |
+| `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
 | `views/WeeklyUpdateView.tsx` | 周更新：筛选叶子任务并逐行写回 | → db、compute |
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
@@ -86,6 +90,7 @@ flowchart TB
 | `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
 | `db.ts` | Dexie 表结构、版本迁移、任务 ID 生成 | → types、compute |
 | `compute.ts` | 日期工具、延期判定、叶子判定、派生、校验、建议任务 ID | → types |
+| `filter.ts` | 筛选模型、按字段类型运算符、纯函数求值、条件 localStorage 持久化 | → types、compute |
 | `dashboard.ts` | 叶子任务统计与图表 option 构建 | → types |
 | `ai.ts` | 统计 JSON 与默认提示词生成 | → types |
 | `chat/protocol.ts` | `ledger-actions` 动作块解析与结构校验 | → types |
@@ -116,6 +121,13 @@ flowchart TB
 4. `useLiveQuery` 订阅 `db.tasks`，数据变化自动触发重新渲染。
 5. `deriveAll` 计算 `isLeaf` / `isDelayed` / `delayDays`，供各视图使用。
 
+### 筛选
+
+1. `TaskLedgerView` 启动时从 localStorage 键 `dsh-task-ledger:filter` 读取根条件组，并监听条件变更实时写回。
+2. `evaluateFilter(derived, filter, today)` 按组逻辑递归求值：未完成条件与空组忽略，无有效条件时返回 `null`（表示未启用高级筛选）；相对日期使用显式传入的 `today`。
+3. 高级筛选命中集与搜索框/状态下拉的快速命中集取交集，得到最终 `hitSet`；表格渲染时再把祖先路径加入可见集并灰显。
+4. 匹配统计、勾选可用性、批量操作与导出范围均基于最终 `hitSet`。
+
 ### 任务编辑
 
 1. 行内编辑或详情抽屉产生字段变更。
@@ -132,7 +144,7 @@ flowchart TB
 
 ### 导出
 
-以当前筛选命中集合为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
+以最终命中集合（快速搜索/状态 ∩ 高级筛选）为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
 
 ### 看板与 AI 分析
 
@@ -153,6 +165,7 @@ flowchart TB
 | 客户端单 chunk + 外部模块 | DSH 通过 `__ModuleLoader__` 加载插件；React/cordis 由宿主提供，避免双实例 |
 | 状态枚举以中文持久化 | 历史数据兼容；展示层经 i18n 翻译，存储值不随语言变化 |
 | 派生字段不落库 | 避免数据冗余与不一致；延期依赖显式传入的 `today`，便于测试和跨日刷新 |
+| 筛选求值为纯函数 | 与 UI/存储解耦，便于复用与验证；相对日期显式传入 `today`，条件单独存 localStorage |
 | Dexie 版本只增不改 | 保护用户本地数据，迁移可回放 |
 | 看板只统计叶子任务 | 父任务为汇总节点，避免重复计数 |
 | 导入两阶段 | 先校验后写入，整批事务保证一致性 |
