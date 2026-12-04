@@ -1,7 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { executePlan, planActions, type PlanResult, type PlanRow } from '../chat/actions';
+import {
+  createAttachment,
+  formatBytes,
+  uploadAttachment,
+  type PendingAttachment,
+} from '../chat/attachments';
 import { buildChatPrompt, buildLedgerSnapshot, USER_QUESTION_MARKER } from '../chat/context';
+import {
+  currentModelLabel,
+  currentModelValue,
+  modelOptions,
+  type ModelDirectoryLike,
+  type ModelDirectoryStateLike,
+  type ModelOption,
+} from '../chat/model';
 import { parseActionBlock, stripActionBlocks } from '../chat/protocol';
+import { log } from '../logger';
+import {
+  audioBase64,
+  RecordingError,
+  voiceMaxBytes,
+  voiceMaxDuration,
+  voiceReady,
+  voiceSelection,
+  VoiceRecording,
+  type VoiceReadiness,
+} from '../chat/voice';
 import { deriveAll } from '../compute';
 import { db } from '../db';
 import { useLiveQuery, useToday } from '../hooks';
@@ -12,17 +37,57 @@ const SESSION_KEY = 'dsh-task-ledger:chat-session-id';
 const COLLAPSED_KEY = 'dsh-task-ledger:chat-collapsed';
 const HINT_KEY = 'dsh-task-ledger:chat-hint-dismissed';
 
+interface ChatAttachment {
+  name: string;
+  kind: 'file' | 'image';
+}
+
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   text: string;
+  attachments?: ChatAttachment[];
   error?: boolean;
+}
+
+interface SpeechBridge {
+  get: () => any;
+  getReadiness: () => VoiceReadiness;
+  transcribe: (
+    payload: { audioBase64: string; providerId?: string; language?: string },
+    signal: AbortSignal,
+  ) => Promise<string>;
+  subscribe: (listener: () => void) => () => void;
+}
+
+interface SkillOption {
+  name: string;
+  description?: string;
+  userOnly?: boolean;
+}
+
+interface SkillsBridge {
+  list: (sessionId: string, signal?: AbortSignal) => Promise<Array<{
+    name: string;
+    description?: string;
+    modelInvocable?: boolean;
+  }>>;
 }
 
 interface Props {
   t: Translate;
   sessions?: any;
+  fileUpload?: any;
+  modelDirectories?: any;
+  speech?: SpeechBridge;
+  skills?: SkillsBridge;
+  sessionHome?: (
+    title: string,
+    options?: { pick?: boolean },
+  ) => Promise<{ workspaceId?: string; cwd?: string } | null>;
 }
+
+type VoicePhase = 'idle' | 'requesting' | 'recording' | 'transcribing';
 
 function readFlag(key: string): boolean {
   try {
@@ -49,6 +114,17 @@ function textOf(content: unknown): string {
     .join('');
 }
 
+function attachmentsOf(content: unknown): ChatAttachment[] {
+  if (!Array.isArray(content)) return [];
+  const out: ChatAttachment[] = [];
+  for (const block of content as any[]) {
+    if (!block || (block.type !== 'file' && block.type !== 'image')) continue;
+    const name = block.attachment?.name;
+    out.push({ name: typeof name === 'string' ? name : '', kind: block.type });
+  }
+  return out;
+}
+
 /** 从事件窗口投影出可展示的用户/助手消息；忽略工具调用与合成上下文。 */
 function projectMessages(entries: readonly any[]): ChatMessage[] {
   const out: ChatMessage[] = [];
@@ -65,6 +141,7 @@ function projectMessages(entries: readonly any[]): ChatMessage[] {
         id: `u-${event.seq}`,
         role: 'user',
         text: at >= 0 ? text.slice(at + USER_QUESTION_MARKER.length).trim() : text,
+        attachments: attachmentsOf(message.content),
       });
     } else if (event.type === 'assistant/message') {
       const text = stripActionBlocks(textOf(event.data?.message?.content));
@@ -127,7 +204,9 @@ function describeChanges(row: PlanRow, t: Translate): Array<{ label: string; fro
 /**
  * 主面板底部的台账对话助手：复用 DSH 会话，助手输出动作块后由用户确认再落库。
  */
-export function LedgerChatPanel({ t, sessions }: Props) {
+export function LedgerChatPanel({
+  t, sessions, fileUpload, modelDirectories, speech, skills, sessionHome,
+}: Props) {
   const today = useToday();
   const records = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
 
@@ -135,26 +214,104 @@ export function LedgerChatPanel({ t, sessions }: Props) {
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState('');
-  const [notice, setNotice] = useState<{ key: string; error?: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ key: string; error?: boolean; detail?: string } | null>(null);
   const [systemMessages, setSystemMessages] = useState<ChatMessage[]>([]);
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [collapsed, setCollapsed] = useState(() => readFlag(COLLAPSED_KEY));
   const [hintOpen, setHintOpen] = useState(() => !readFlag(HINT_KEY));
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [modelState, setModelState] = useState<ModelDirectoryStateLike | null>(null);
+  const [modelError, setModelError] = useState<string | null>(null);
+  const [voice, setVoice] = useState<VoiceReadiness>(() => speech?.getReadiness() ?? {
+    catalog: null,
+    connected: false,
+    error: null,
+  });
+  const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
+  const [speechApi, setSpeechApi] = useState<any>(() => speech?.get() ?? null);
+  const [dragging, setDragging] = useState(false);
+  const [skillOpen, setSkillOpen] = useState(false);
+  const [skillLoading, setSkillLoading] = useState(false);
+  const [skillLoaded, setSkillLoaded] = useState(false);
+  const [skillAll, setSkillAll] = useState<SkillOption[]>([]);
+  const [skillOptions, setSkillOptions] = useState<SkillOption[]>([]);
+  const [skillIndex, setSkillIndex] = useState(0);
 
   const bindingRef = useRef<any>(null);
   const releaseRef = useRef<null | (() => void)>(null);
+  const mountedAttachRef = useRef(false);
   const handledTurnRef = useRef(0);
   const sentRef = useRef(false);
   const aliveRef = useRef(true);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const modelDirRef = useRef<ModelDirectoryLike | null>(null);
+  const modelUnsubRef = useRef<null | (() => void)>(null);
+  const recordingRef = useRef<VoiceRecording | null>(null);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordAnchorRef = useRef<{ value: string; start: number; end: number } | null>(null);
+  const voiceAbortRef = useRef<AbortController | null>(null);
   const recordsRef = useRef<TaskRecord[]>([]);
   recordsRef.current = records as TaskRecord[];
   const todayRef = useRef(today);
   todayRef.current = today;
+  const inputRef = useRef(input);
+  inputRef.current = input;
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+  const voicePhaseRef = useRef(voicePhase);
+  voicePhaseRef.current = voicePhase;
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
+  const speechRef = useRef<SpeechBridge | undefined>(speech);
+  speechRef.current = speech;
+  const dragDepthRef = useRef(0);
+  const skillSessionRef = useRef<string | null>(null);
 
   const appendSystem = useCallback((text: string, error?: boolean) => {
     setSystemMessages(prev => [...prev, { id: `s-${Date.now()}-${prev.length}`, role: 'system', text, error }]);
   }, []);
+
+  const clearModelDirectory = useCallback(() => {
+    modelUnsubRef.current?.();
+    modelUnsubRef.current = null;
+    modelDirRef.current = null;
+    setModelState(null);
+    setModelError(null);
+  }, []);
+
+  const bindModelDirectory = useCallback((binding: any) => {
+    clearModelDirectory();
+    const sessionId = binding?.session?.sessionId;
+    if (!sessionId || !modelDirectories?.directoryFor) {
+      log('warn', 'model', `directory unavailable: session=${Boolean(sessionId)} service=${Boolean(modelDirectories)}`);
+      return;
+    }
+    try {
+      const directory = modelDirectories.directoryFor(sessionId) as ModelDirectoryLike;
+      modelDirRef.current = directory;
+      log('info', 'model', `directory bound: ${String(sessionId)}`);
+      const publish = () => {
+        const snapshot = directory.store.getSnapshot();
+        setModelState(snapshot);
+        if (snapshot.status === 'ready') setModelError(null);
+      };
+      publish();
+      modelUnsubRef.current = directory.store.subscribe(publish);
+      void directory.load().then(() => {
+        log('info', 'model', 'directory loaded');
+      }).catch((error: unknown) => {
+        log('warn', 'model', `directory load failed: ${error instanceof Error ? error.message : String(error)}`);
+        setModelError(error instanceof Error ? error.message : String(error));
+      });
+    } catch (error) {
+      modelDirRef.current = null;
+      setModelState(null);
+      setModelError(error instanceof Error ? error.message : String(error));
+      log('warn', 'model', `directory bind failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [clearModelDirectory, modelDirectories]);
 
   const attach = useCallback(async (sessionId: string) => {
     if (!sessions?.retain) return null;
@@ -181,6 +338,7 @@ export function LedgerChatPanel({ t, sessions }: Props) {
     releaseRef.current?.();
     bindingRef.current = reference.binding;
     const binding = reference.binding;
+    bindModelDirectory(binding);
     const publishEntries = () => setEntries([...binding.eventSource.getSnapshot().entries]);
     const publishRunning = () => setRunning(Boolean(binding.session.getSnapshot().running));
     publishEntries();
@@ -197,7 +355,7 @@ export function LedgerChatPanel({ t, sessions }: Props) {
       }
     };
     return binding;
-  }, [sessions]);
+  }, [bindModelDirectory, sessions]);
 
   const ensureBinding = useCallback(async () => {
     if (bindingRef.current) return bindingRef.current;
@@ -217,22 +375,49 @@ export function LedgerChatPanel({ t, sessions }: Props) {
       }
     }
     if (!sessions?.create) return null;
-    const created = await sessions.create({});
+    const home = await sessionHome?.(t('chat.workspaceTitle')) ?? null;
+    const target = home?.workspaceId
+      ? { workspaceId: home.workspaceId }
+      : home?.cwd
+        ? { cwd: home.cwd }
+        : {};
+    let created: string;
+    try {
+      created = await sessions.create(target);
+    } catch {
+      created = home?.cwd
+        ? await sessions.create({ cwd: home.cwd })
+        : await sessions.create({});
+    }
     try {
       localStorage.setItem(SESSION_KEY, created);
     } catch {
       // 忽略。
     }
     return attach(created);
-  }, [attach, sessions]);
+  }, [attach, sessionHome, sessions, t]);
+
+  /** 模型选择无法脱离会话存在；首次点击选择器时按需建立/恢复会话。 */
+  const ensureModelBinding = useCallback(async () => {
+    if (!modelDirectories) return;
+    if (modelDirRef.current) {
+      if (modelState?.status === 'error' || modelError) {
+        await modelDirRef.current.load().catch(() => undefined);
+      }
+      return;
+    }
+    const binding = bindingRef.current ?? await ensureBinding();
+    if (binding && !modelDirRef.current) bindModelDirectory(binding);
+  }, [bindModelDirectory, ensureBinding, modelDirectories, modelError, modelState]);
 
   const detach = useCallback(() => {
     releaseRef.current?.();
     releaseRef.current = null;
     bindingRef.current = null;
+    clearModelDirectory();
     setEntries([]);
     setRunning(false);
-  }, []);
+  }, [clearModelDirectory]);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -241,8 +426,53 @@ export function LedgerChatPanel({ t, sessions }: Props) {
       releaseRef.current?.();
       releaseRef.current = null;
       bindingRef.current = null;
+      modelUnsubRef.current?.();
+      modelUnsubRef.current = null;
+      modelDirRef.current = null;
+      if (recordTimerRef.current !== null) {
+        window.clearTimeout(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      voiceAbortRef.current?.abort();
+      voiceAbortRef.current = null;
+      void recordingRef.current?.dispose();
+      recordingRef.current = null;
     };
   }, []);
+
+  // 页面打开时恢复已存在的会话，让历史消息与模型选择器立即可用；不主动创建新会话。
+  useEffect(() => {
+    if (mountedAttachRef.current) return;
+    mountedAttachRef.current = true;
+    if (!sessions?.retain) return;
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(SESSION_KEY);
+    } catch {
+      stored = null;
+    }
+    if (!stored) return;
+    void attach(stored).then(binding => {
+      if (!binding) throw new Error('stored session unavailable');
+    }).catch(() => {
+      try {
+        localStorage.removeItem(SESSION_KEY);
+      } catch {
+        // 忽略。
+      }
+    });
+  }, [attach, sessions]);
+
+  // 语音服务与 readiness 都由宿主注入作用域维护，这里只消费桥接快照。
+  useEffect(() => {
+    if (!speech) return undefined;
+    const update = () => {
+      setSpeechApi(speech.get() ?? null);
+      setVoice(speech.getReadiness());
+    };
+    update();
+    return speech.subscribe(update);
+  }, [speech]);
 
   // 一轮结束后解析最后一条助手消息的动作块。
   useEffect(() => {
@@ -274,11 +504,313 @@ export function LedgerChatPanel({ t, sessions }: Props) {
     if (body) body.scrollTop = body.scrollHeight;
   }, [messages.length, running]);
 
+  const cancelRecording = useCallback(() => {
+    if (recordTimerRef.current !== null) {
+      window.clearTimeout(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const recording = recordingRef.current;
+    recordingRef.current = null;
+    if (recording) void recording.dispose();
+    if (voicePhaseRef.current !== 'idle') setVoicePhase('idle');
+  }, []);
+
+  const insertTranscript = (text: string) => {
+    const current = inputRef.current;
+    const anchor = recordAnchorRef.current;
+    recordAnchorRef.current = null;
+    let next = current;
+    let caret = current.length;
+    if (anchor && current === anchor.value) {
+      const before = current.slice(0, anchor.start);
+      const after = current.slice(anchor.end);
+      const lead = before && !/\s$/.test(before) ? ' ' : '';
+      const trail = after && !/^\s/.test(after) ? ' ' : '';
+      next = before + lead + text + trail + after;
+      caret = before.length + lead.length + text.length;
+    } else {
+      const lead = current && !/\s$/.test(current) ? ' ' : '';
+      next = current + lead + text;
+      caret = next.length;
+    }
+    setInput(next);
+    requestAnimationFrame(() => {
+      const element = textareaRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(caret, caret);
+    });
+  };
+
+  const stopRecording = async () => {
+    if (voicePhaseRef.current !== 'recording') return;
+    setVoicePhase('transcribing');
+    if (recordTimerRef.current !== null) {
+      window.clearTimeout(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const recording = recordingRef.current;
+    recordingRef.current = null;
+    if (!recording) {
+      setVoicePhase('idle');
+      return;
+    }
+    const controller = new AbortController();
+    voiceAbortRef.current = controller;
+    const catalog = voiceRef.current.catalog;
+    try {
+      const bytes = await recording.stop(voiceMaxDuration(catalog));
+      if (bytes.length > voiceMaxBytes(catalog)) {
+        setNotice({ key: 'chat.voice.tooLarge', error: true });
+        return;
+      }
+      const selection = voiceSelection(catalog);
+      const bridge = speechRef.current;
+      if (!bridge) throw new Error('speech unavailable');
+      const text = await bridge.transcribe(
+        { audioBase64: audioBase64(bytes), ...selection },
+        controller.signal,
+      );
+      if (!aliveRef.current) return;
+      if (!text.trim()) {
+        setNotice({ key: 'chat.voice.empty', error: true });
+        return;
+      }
+      insertTranscript(text.trim());
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof RecordingError && error.kind === 'empty') {
+        setNotice({ key: 'chat.voice.empty', error: true });
+      } else if (error instanceof RecordingError && error.kind === 'cancelled') {
+        // 主动取消，不提示。
+      } else {
+        setNotice({
+          key: 'chat.voice.failed',
+          error: true,
+          detail: error instanceof Error ? error.message : undefined,
+        });
+      }
+    } finally {
+      voiceAbortRef.current = null;
+      if (aliveRef.current) setVoicePhase('idle');
+    }
+  };
+
+  const startRecording = async () => {
+    if (voicePhaseRef.current !== 'idle') return;
+    if (!speechRef.current?.get()) return;
+    if (!voiceReady(voiceRef.current.catalog)) {
+      setNotice({ key: 'chat.voice.notReady', error: true });
+      return;
+    }
+    setNotice(null);
+    setVoicePhase('requesting');
+    const recording = new VoiceRecording();
+    recordingRef.current = recording;
+    try {
+      await recording.start();
+      if (!aliveRef.current || recordingRef.current !== recording) {
+        await recording.dispose();
+        return;
+      }
+      const element = textareaRef.current;
+      recordAnchorRef.current = {
+        value: inputRef.current,
+        start: element?.selectionStart ?? inputRef.current.length,
+        end: element?.selectionEnd ?? inputRef.current.length,
+      };
+      setVoicePhase('recording');
+      const limit = voiceMaxDuration(voiceRef.current.catalog);
+      recordTimerRef.current = window.setTimeout(() => {
+        recordTimerRef.current = null;
+        void stopRecording();
+      }, Math.max(1, limit) * 1000);
+    } catch (error) {
+      recordingRef.current = null;
+      void recording.dispose();
+      if (error instanceof RecordingError && error.kind === 'cancelled') {
+        setVoicePhase('idle');
+        return;
+      }
+      setVoicePhase('idle');
+      if (error instanceof RecordingError && error.kind === 'permission') {
+        setNotice({ key: 'chat.voice.permission', error: true });
+      } else if (error instanceof RecordingError && error.kind === 'deviceMissing') {
+        setNotice({ key: 'chat.voice.deviceMissing', error: true });
+      } else if (error instanceof RecordingError && error.kind === 'unavailable') {
+        setNotice({ key: 'chat.voice.unavailable', error: true });
+      } else {
+        setNotice({
+          key: 'chat.voice.failed',
+          error: true,
+          detail: error instanceof Error ? error.message : undefined,
+        });
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onBlur = () => cancelRecording();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') cancelRecording();
+    };
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [cancelRecording]);
+
+  const addFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setAttachments(prev => [...prev, ...Array.from(files).map(createAttachment)]);
+    setNotice(null);
+  };
+
+  const removeAttachment = (id: string) => {
+    setAttachments(prev => prev.filter(item => item.id !== id));
+  };
+
+  const retryAttachment = (id: string) => {
+    setAttachments(prev => prev.map(item => item.id === id
+      ? { ...item, status: 'pending', receiptId: undefined, error: undefined, loaded: 0 }
+      : item));
+  };
+
+  const uploadPending = async (sessionId: string): Promise<string[] | null> => {
+    let list = attachmentsRef.current.map(item => ({ ...item }));
+    for (let index = 0; index < list.length; index++) {
+      const item = list[index];
+      if (item.status === 'ready' && item.receiptId) continue;
+      list[index] = { ...item, status: 'uploading', error: undefined, loaded: 0 };
+      setAttachments([...list]);
+      try {
+        const receiptId = await uploadAttachment(fileUpload, sessionId, item, (loaded, total) => {
+          list[index] = { ...list[index], loaded, total };
+          setAttachments([...list]);
+        });
+        list[index] = { ...list[index], status: 'ready', receiptId, loaded: item.file.size, total: item.file.size };
+        setAttachments([...list]);
+      } catch (error) {
+        list[index] = {
+          ...list[index],
+          status: 'error',
+          error: error instanceof Error ? error.message : String(error),
+        };
+        setAttachments([...list]);
+        setNotice({
+          key: 'chat.uploadFailed',
+          error: true,
+          detail: error instanceof Error ? error.message : undefined,
+        });
+        return null;
+      }
+    }
+    return list.map(item => item.receiptId).filter((value): value is string => Boolean(value));
+  };
+
+  const selectSkill = (skill: SkillOption) => {
+    const next = `/${skill.name} `;
+    setInput(next);
+    setSkillOpen(false);
+    setSkillOptions([]);
+    setSkillIndex(0);
+    requestAnimationFrame(() => {
+      const element = textareaRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(next.length, next.length);
+    });
+  };
+
+  const loadSkillCatalog = async () => {
+    if (!skills) {
+      setSkillLoaded(true);
+      return;
+    }
+    setSkillLoading(true);
+    try {
+      const binding = bindingRef.current ?? await ensureBinding();
+      const sessionId = binding?.session?.sessionId;
+      if (!sessionId) {
+        setSkillAll([]);
+        return;
+      }
+      if (skillSessionRef.current === String(sessionId) && skillAll.length > 0) return;
+      const list = await skills.list(String(sessionId));
+      skillSessionRef.current = String(sessionId);
+      setSkillAll(list.map(item => ({
+        name: item.name,
+        description: item.description,
+        userOnly: item.modelInvocable === false,
+      })));
+    } catch (error) {
+      log('warn', 'skill', `catalog load failed: ${error instanceof Error ? error.message : String(error)}`);
+      setSkillAll([]);
+    } finally {
+      setSkillLoading(false);
+      setSkillLoaded(true);
+    }
+  };
+
+  // 输入框以 / 开头时展示当前会话的技能候选；只在首次需要时建会话并拉取目录。
+  useEffect(() => {
+    const match = /^\/([^\s]*)$/.exec(input);
+    if (!match) {
+      if (skillOpen) {
+        setSkillOpen(false);
+        setSkillOptions([]);
+      }
+      setSkillIndex(0);
+      return;
+    }
+    setSkillOpen(true);
+    if (skillLoaded || skillLoading) {
+      const query = match[1].toLowerCase();
+      setSkillOptions(skillAll
+        .filter(skill => skill.name.toLowerCase().includes(query))
+        .slice(0, 20));
+      setSkillIndex(0);
+      return;
+    }
+    void loadSkillCatalog();
+  }, [input, skillAll, skillLoaded, skillLoading, skillOpen]);
+
+  const changeModel = async (value: string) => {
+    const directory = modelDirRef.current;
+    if (!directory || !value) return;
+    const [provider, model] = value.split('\u0000');
+    if (!provider || !model) return;
+    try {
+      const result = await directory.select({ provider, model });
+      if (!result.ok) {
+        setNotice({
+          key: 'chat.model.switchFailed',
+          error: true,
+          detail: result.error?.message,
+        });
+      }
+    } catch (error) {
+      setNotice({
+        key: 'chat.model.switchFailed',
+        error: true,
+        detail: error instanceof Error ? error.message : undefined,
+      });
+    }
+  };
+
   const send = async () => {
     const text = input.trim();
-    if (!text || busy) return;
+    const pending = attachmentsRef.current;
+    if (busy || voicePhaseRef.current !== 'idle') return;
+    if (!text && pending.length === 0) return;
     if (!sessions?.create) {
       setNotice({ key: 'chat.unavailable', error: true });
+      return;
+    }
+    if (pending.length > 0 && !fileUpload) {
+      setNotice({ key: 'chat.attachUnavailable', error: true });
       return;
     }
     setBusy(true);
@@ -289,20 +821,39 @@ export function LedgerChatPanel({ t, sessions }: Props) {
         setNotice({ key: 'chat.unavailable', error: true });
         return;
       }
+      let receipts: string[] = [];
+      if (pending.length > 0) {
+        const sessionId = binding?.session?.sessionId;
+        if (!sessionId) {
+          setNotice({ key: 'chat.unavailable', error: true });
+          return;
+        }
+        const uploaded = await uploadPending(String(sessionId));
+        if (!uploaded) return;
+        receipts = uploaded;
+      }
       const derived = deriveAll(recordsRef.current, todayRef.current);
       const snapshot = buildLedgerSnapshot(derived);
-      const prompt = buildChatPrompt(text, snapshot, todayRef.current);
-      setInput('');
-      const result = await binding.session.prompt([{ type: 'text', text: prompt }], 'queue');
+      const prompt = buildChatPrompt(text || t('chat.attachmentOnly'), snapshot, todayRef.current);
+      // 宿主只识别提示词开头的 /skill；台账提示词需要包在后面。
+      const skillMatch = /^\/([^\s/]+)/.exec(text);
+      const finalPrompt = skillMatch ? `/${skillMatch[1]} ${prompt}` : prompt;
+      const parts = [
+        ...receipts.map(receiptId => ({ type: 'file' as const, receiptId })),
+        { type: 'text' as const, text: finalPrompt },
+      ];
+      const result = await binding.session.prompt(parts, 'queue');
       if (result && result.ok === false) {
         setNotice({ key: 'chat.sendFailed', error: true });
-        setInput(text);
         return;
       }
       sentRef.current = true;
+      setInput('');
+      setAttachments([]);
+      setSkillOpen(false);
+      setSkillOptions([]);
     } catch {
       setNotice({ key: 'chat.sendFailed', error: true });
-      setInput(text);
     } finally {
       setBusy(false);
     }
@@ -313,7 +864,13 @@ export function LedgerChatPanel({ t, sessions }: Props) {
     if (binding?.session?.cancel) void binding.session.cancel();
   };
 
-  const newSession = () => {
+  const newSession = async () => {
+    try {
+      await sessionHome?.(t('chat.workspaceTitle'), { pick: true });
+    } catch {
+      // 工作区不可用时继续使用默认 cwd。
+    }
+    cancelRecording();
     detach();
     try {
       localStorage.removeItem(SESSION_KEY);
@@ -324,6 +881,13 @@ export function LedgerChatPanel({ t, sessions }: Props) {
     setPlan(null);
     setNotice(null);
     setInput('');
+    setAttachments([]);
+    setSkillOpen(false);
+    setSkillOptions([]);
+    setSkillAll([]);
+    setSkillLoaded(false);
+    setSkillIndex(0);
+    skillSessionRef.current = null;
     handledTurnRef.current = 0;
     sentRef.current = false;
   };
@@ -353,6 +917,26 @@ export function LedgerChatPanel({ t, sessions }: Props) {
   };
 
   const issueCount = plan ? plan.rows.reduce((sum, row) => sum + row.issues.length, 0) : 0;
+  const options = modelOptions(modelState);
+  const modelValue = currentModelValue(modelState);
+  const modelFallback = modelValue && !options.some(option => option.value === modelValue)
+    ? currentModelLabel(modelState, modelValue)
+    : '';
+  const modelGroups: Array<{ id: string; name: string; options: ModelOption[] }> = [];
+  for (const option of options) {
+    let group = modelGroups.find(item => item.id === option.provider);
+    if (!group) {
+      group = { id: option.provider, name: option.providerName, options: [] };
+      modelGroups.push(group);
+    }
+    group.options.push(option);
+  }
+  const showVoice = voicePhase !== 'idle' || Boolean(speechApi);
+  const voiceLabel = voicePhase === 'recording'
+    ? t('chat.voice.stop')
+    : voicePhase === 'transcribing'
+      ? t('chat.voice.transcribing')
+      : t('chat.voice.start');
 
   const head = React.createElement('div', { className: 'tl-chat-head' },
     React.createElement('span', { className: 'tl-chat-title' }, t('chat.title')),
@@ -360,8 +944,8 @@ export function LedgerChatPanel({ t, sessions }: Props) {
     React.createElement('span', { className: 'tl-grow' }),
     !collapsed && React.createElement('button', {
       className: 'tl-btn',
-      onClick: newSession,
-      disabled: busy || running,
+      onClick: () => void newSession(),
+      disabled: busy || running || voicePhase !== 'idle',
     }, t('chat.newSession')),
     React.createElement('button', {
       className: 'tl-btn',
@@ -377,36 +961,176 @@ export function LedgerChatPanel({ t, sessions }: Props) {
     notice && React.createElement('div', {
       className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''),
       onClick: () => setNotice(null),
-    }, t(notice.key)),
+    }, t(notice.key) + (notice.detail ? `: ${notice.detail}` : '')),
     !sessions && React.createElement('div', { className: 'tl-notice tl-notice--error' }, t('chat.unavailable')),
     messages.length === 0 && React.createElement('div', { className: 'tl-chat-empty' }, t('chat.empty')),
     messages.map(message => React.createElement('div', {
       key: message.id,
       className: `tl-msg tl-msg--${message.role}` + (message.error ? ' tl-msg--error' : ''),
-    }, message.text)),
+    },
+      (message.attachments?.length ?? 0) > 0 && React.createElement('div', { className: 'tl-msg-files' },
+        message.attachments!.map((file, index) => React.createElement('span', {
+          key: index,
+          className: 'tl-msg-file',
+          title: file.name,
+        }, file.name || t('chat.attachmentFallback'))),
+      ),
+      message.text,
+    )),
     running && React.createElement('div', { className: 'tl-msg tl-msg--assistant tl-msg--pending' }, t('chat.thinking')),
   );
 
+  const attachmentBar = attachments.length > 0 && React.createElement('div', { className: 'tl-chat-files' },
+    attachments.map(item => React.createElement('div', {
+      key: item.id,
+      className: 'tl-file-chip' + (item.status === 'error' ? ' tl-file-chip--error' : ''),
+      title: item.file.name,
+    },
+      React.createElement('span', { className: 'tl-file-name' }, item.file.name),
+      React.createElement('span', { className: 'tl-file-meta' },
+        item.status === 'uploading'
+          ? `${t('chat.uploading')}${item.total ? ` ${Math.round(((item.loaded ?? 0) / item.total) * 100)}%` : ''}`
+          : item.status === 'error'
+            ? t('chat.uploadFailed')
+            : formatBytes(item.file.size)),
+      item.status === 'error' && React.createElement('button', {
+        className: 'tl-btn tl-file-action',
+        onClick: () => retryAttachment(item.id),
+        disabled: busy,
+      }, t('chat.retryUpload')),
+      React.createElement('button', {
+        className: 'tl-btn tl-file-action',
+        onClick: () => removeAttachment(item.id),
+        disabled: busy || item.status === 'uploading',
+        title: t('chat.removeAttachment'),
+      }, '×'),
+    )),
+  );
+
+  const modelStatus = modelError ? 'error' : modelState?.status;
+  const modelLabel = t(modelStatus === 'error'
+    ? 'chat.model.failed'
+    : modelStatus === 'loading'
+      ? 'chat.model.loading'
+      : 'chat.model.default');
+  const modelSelect = !modelDirectories ? null : modelDirRef.current
+    ? React.createElement('select', {
+      className: 'tl-model-select',
+      value: modelValue,
+      disabled: !sessions || modelState?.status === 'selecting',
+      title: modelError ?? t('chat.model.label'),
+      'aria-label': t('chat.model.label'),
+      onChange: (event: React.ChangeEvent<HTMLSelectElement>) => void changeModel(event.target.value),
+    },
+      !modelValue && React.createElement('option', { value: '' }, modelLabel),
+      modelFallback && React.createElement('option', { value: modelValue, disabled: true }, modelFallback),
+      modelGroups.map(group => React.createElement('optgroup', { key: group.id, label: group.name },
+        group.options.map(option => React.createElement('option', {
+          key: option.value,
+          value: option.value,
+        }, option.modelName)),
+      )),
+    )
+    : React.createElement('button', {
+      className: 'tl-model-select tl-model-select--button',
+      onClick: () => void ensureModelBinding(),
+      disabled: !sessions || modelStatus === 'loading',
+      title: modelError ?? t('chat.model.label'),
+    }, modelLabel);
+
+  const skillMenu = skillOpen && React.createElement('div', { className: 'tl-skill-menu' },
+    skillLoading && React.createElement('div', { className: 'tl-skill-empty' }, t('chat.skill.loading')),
+    !skillLoading && skillOptions.length === 0 &&
+      React.createElement('div', { className: 'tl-skill-empty' }, t('chat.skill.empty')),
+    skillOptions.map((skill, index) => React.createElement('button', {
+      key: skill.name,
+      type: 'button',
+      className: 'tl-skill-item' + (index === skillIndex ? ' tl-skill-item--active' : ''),
+      onMouseDown: (event: React.MouseEvent) => {
+        event.preventDefault();
+        selectSkill(skill);
+      },
+    },
+      React.createElement('span', { className: 'tl-skill-name' }, `/${skill.name}`),
+      skill.description && React.createElement('span', { className: 'tl-skill-desc' }, skill.description),
+      skill.userOnly && React.createElement('span', { className: 'tl-skill-badge' }, t('chat.skill.userOnly')),
+    )),
+  );
+
   const inputBar = collapsed ? null : React.createElement('div', { className: 'tl-chat-input' },
+    attachmentBar,
+    skillMenu,
     React.createElement('textarea', {
+      ref: textareaRef,
       value: input,
       placeholder: t('chat.placeholder'),
       disabled: !sessions,
       onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => setInput(event.target.value),
       onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (skillOpen) {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setSkillIndex(prev => (skillOptions.length > 0 ? (prev + 1) % skillOptions.length : 0));
+            return;
+          }
+          if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setSkillIndex(prev => (skillOptions.length > 0 ? (prev - 1 + skillOptions.length) % skillOptions.length : 0));
+            return;
+          }
+          if ((event.key === 'Enter' || event.key === 'Tab') && skillOptions.length > 0) {
+            event.preventDefault();
+            selectSkill(skillOptions[skillIndex] ?? skillOptions[0]);
+            return;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setSkillOpen(false);
+            return;
+          }
+        }
         if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault();
           void send();
         }
       },
     }),
-    running
-      ? React.createElement('button', { className: 'tl-btn', onClick: stop }, t('chat.stop'))
-      : React.createElement('button', {
-        className: 'tl-btn tl-btn--primary',
-        onClick: () => void send(),
-        disabled: busy || !input.trim() || !sessions,
-      }, t('chat.send')),
+    React.createElement('div', { className: 'tl-chat-toolbar' },
+      React.createElement('input', {
+        ref: fileInputRef,
+        type: 'file',
+        multiple: true,
+        style: { display: 'none' },
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+          addFiles(event.target.files);
+          event.target.value = '';
+        },
+      }),
+      React.createElement('button', {
+        className: 'tl-btn',
+        onClick: () => fileInputRef.current?.click(),
+        disabled: !sessions || busy || !fileUpload,
+        title: t('chat.attach'),
+      }, t('chat.attach')),
+      React.createElement('span', { className: 'tl-grow' }),
+      modelSelect,
+      showVoice && React.createElement('button', {
+        className: 'tl-btn' + (voicePhase === 'recording' ? ' tl-btn--recording' : ''),
+        onClick: () => {
+          if (voicePhase === 'recording') void stopRecording();
+          else void startRecording();
+        },
+        disabled: voicePhase === 'transcribing' || voicePhase === 'requesting' || !sessions,
+        title: voiceLabel,
+      }, voiceLabel),
+      running
+        ? React.createElement('button', { className: 'tl-btn', onClick: stop }, t('chat.stop'))
+        : React.createElement('button', {
+          className: 'tl-btn tl-btn--primary',
+          onClick: () => void send(),
+          disabled: busy || voicePhase !== 'idle' || !sessions || (!input.trim() && attachments.length === 0),
+        }, t('chat.send')),
+    ),
   );
 
   const planDialog = plan ? React.createElement('div', { className: 'tl-modal-overlay' },
@@ -449,8 +1173,43 @@ export function LedgerChatPanel({ t, sessions }: Props) {
     ),
   ) : null;
 
+  const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  const onDragEnter = (event: React.DragEvent) => {
+    if (collapsed || !hasFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDragging(true);
+  };
+  const onDragOver = (event: React.DragEvent) => {
+    if (collapsed || !hasFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+  const onDragLeave = (event: React.DragEvent) => {
+    if (collapsed || !hasFiles(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  };
+  const onDrop = (event: React.DragEvent) => {
+    if (collapsed || !hasFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDragging(false);
+    if (!fileUpload) {
+      setNotice({ key: 'chat.attachUnavailable', error: true });
+      return;
+    }
+    addFiles(event.dataTransfer.files);
+  };
+
   return React.createElement(React.Fragment, null,
-    React.createElement('div', { className: 'tl-chat' + (collapsed ? ' tl-chat--collapsed' : '') },
+    React.createElement('div', {
+      className: 'tl-chat' + (collapsed ? ' tl-chat--collapsed' : '') + (dragging ? ' tl-chat--dragging' : ''),
+      onDragEnter,
+      onDragOver,
+      onDragLeave,
+      onDrop,
+    },
       head,
       body,
       inputBar,

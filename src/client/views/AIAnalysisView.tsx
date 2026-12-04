@@ -8,6 +8,28 @@ import { tr, type Translate } from '../i18n';
 export interface AiServices {
   sessions?: any;
   uiWorkspace?: any;
+  speech?: {
+    get: () => any;
+    getReadiness: () => { catalog: any; connected: boolean; error: string | null };
+    transcribe: (
+      payload: { audioBase64: string; providerId?: string; language?: string },
+      signal: AbortSignal,
+    ) => Promise<string>;
+    subscribe: (listener: () => void) => () => void;
+  };
+  skills?: {
+    list: (sessionId: string, signal?: AbortSignal) => Promise<Array<{
+      name: string;
+      description?: string;
+      modelInvocable?: boolean;
+    }>>;
+  };
+  sessionHome?: (
+    title: string,
+    options?: { pick?: boolean },
+  ) => Promise<{ workspaceId?: string; cwd?: string } | null>;
+  fileUpload?: any;
+  modelDirectories?: any;
 }
 
 interface Props { t: Translate; aiServices?: AiServices }

@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账、周更新、看板、AI 分析与底部对话助手。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
+`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账、周更新、看板、AI 分析与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
 
 ## 技术栈
 

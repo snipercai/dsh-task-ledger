@@ -80,7 +80,7 @@ flowchart TB
 | `views/WeeklyUpdateView.tsx` | 周更新：筛选叶子任务并逐行写回 | → db、compute |
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
-| `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、确认弹窗 | → chat、db、compute |
+| `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
 | `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉 | → compute、options |
 | `views/ImportDialog.tsx` | 导入向导：字段映射、预览、错误提示 | → import |
 | `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
@@ -91,6 +91,9 @@ flowchart TB
 | `chat/protocol.ts` | `ledger-actions` 动作块解析与结构校验 | → types |
 | `chat/context.ts` | 台账快照压缩、截断与提示词组装 | → types |
 | `chat/actions.ts` | 任务引用解析、校验计划、单事务执行 | → db、compute、types |
+| `chat/model.ts` | 会话模型目录投影、分组与当前模型标签 | 宿主 `ctx.modelDirectories` |
+| `chat/attachments.ts` | 附件队列、图片/文件分流上传、receipt 管理 | 宿主 `ctx.fileUpload` |
+| `chat/voice.ts` | 语音就绪订阅、麦克风采集、重采样与 WAV 编码 | 宿主 `ctx.remote.speech` |
 | `import.ts` | CSV 解析、字段映射、两阶段导入 | → types、compute |
 | `export.ts` | CSV/JSON 序列化与浏览器下载 | → types |
 | `types.ts` | 持久化类型、状态/类型/标签预置、18 列定义 | 无 |
@@ -164,6 +167,11 @@ flowchart TB
 | ---- | ---- | -------- |
 | `@deepseek-ai/dsh` | 宿主与客户端运行时 | peer dependency，外部模块 |
 | `ctx.sessions` | 对话助手复用宿主模型会话 | 宿主提供服务，不打包 |
+| `ctx.modelDirectories` | 会话级模型选择，与 DSH 模型选择器共享状态 | 宿主提供服务，缺失时隐藏选择器 |
+| `ctx.fileUpload` | 附件上传并获取 prompt receipt | 宿主提供服务，缺失时禁用附件 |
+| `ctx.remote.speech` | 语音转写（实验性，需语音 Bundle） | 宿主提供服务，缺失时隐藏麦克风 |
+| `ctx.remote.skills` | 当前会话可用 skill 列表 | 宿主提供服务，缺失时仅保留手动 `/name` |
+| `ctx.uiWorkspace` / `ctx.workspaces` | 创建并复用 `~/.dsh/task-ledger` 专用工作区 | 首次新建会话时懒创建；native-only picker 下从现有会话 cwd 推导，必要时系统选择器指定；失败回退默认 cwd |
 | `react` / `react-dom` | 视图渲染 | 宿主提供，外部模块 |
 | `cordis` | 插件上下文 | 宿主提供，外部模块 |
 | `dexie` | IndexedDB 封装 | 打包进 chunk |
