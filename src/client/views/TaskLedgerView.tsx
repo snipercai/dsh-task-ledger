@@ -7,9 +7,11 @@ import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
 import { downloadLog, log } from '../logger';
 import { useTablePrefs } from '../store';
-import { allTaskTypes } from '../options';
+import { allTaskTags, allTaskTypes } from '../options';
+import { countValidConditions, evaluateFilter, loadFilter, saveFilter, type FilterGroup } from '../filter';
 import { COLUMN_IDS, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord, type TaskStatus } from '../types';
 import { exportCsv, exportJson } from '../export';
+import { FilterPanel } from './FilterPanel';
 import { ImportDialog } from './ImportDialog';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 
@@ -132,6 +134,11 @@ export function TaskLedgerView(props: Props) {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [showColumns, setShowColumns] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [showFilter, setShowFilter] = useState(false);
+  const [filter, setFilter] = useState<FilterGroup>(() => loadFilter());
+  const updateFilter = (next: FilterGroup) => { setFilter(next); saveFilter(next); };
+  const validFilterCount = useMemo(() => countValidConditions(filter), [filter]);
+  const tagOptions = useMemo(() => allTaskTags(records), [records]);
 
   const columnSizing = useTablePrefs(s => s.columnSizing);
   const columnVisibility = useTablePrefs(s => s.columnVisibility);
@@ -149,7 +156,7 @@ export function TaskLedgerView(props: Props) {
     return m;
   }, [derived]);
 
-  const hitSet = useMemo(() => {
+  const quickHitSet = useMemo(() => {
     const q = search.trim().toLowerCase();
     const active = q.length > 0 || statusFilter !== 'all';
     if (!active) return null;
@@ -168,6 +175,27 @@ export function TaskLedgerView(props: Props) {
     }
     return hits;
   }, [derived, search, statusFilter]);
+
+  const filterHits = useMemo(
+    () => evaluateFilter(derived, filter, today),
+    [derived, filter, today],
+  );
+  const hitSet = useMemo(() => {
+    if (!quickHitSet && !filterHits) return null;
+    if (!quickHitSet) return filterHits;
+    if (!filterHits) return quickHitSet;
+    const merged = new Set<string>();
+    for (const id of quickHitSet) if (filterHits.has(id)) merged.add(id);
+    return merged;
+  }, [quickHitSet, filterHits]);
+
+  // 批量操作只作用于当前仍命中的选中项，避免筛选收窄后误操作已隐藏行。
+  const activeSelected = useMemo(() => {
+    if (!hitSet) return selected;
+    const next = new Set<string>();
+    for (const id of selected) if (hitSet.has(id)) next.add(id);
+    return next;
+  }, [selected, hitSet]);
 
   const visibleIds = useMemo(() => {
     if (!hitSet) return null;
@@ -393,12 +421,12 @@ export function TaskLedgerView(props: Props) {
   });
 
   const doDelete = () => {
-    if (selected.size === 0) return;
-    const toDelete = new Set(selected);
-    for (const id of selected) {
+    if (activeSelected.size === 0) return;
+    const toDelete = new Set(activeSelected);
+    for (const id of activeSelected) {
       for (const d of subtreeIds(id, records)) toDelete.add(d);
     }
-    if (!window.confirm(tr('validation.deleteConfirm', { count: String(selected.size) }))) return;
+    if (!window.confirm(tr('validation.deleteConfirm', { count: String(activeSelected.size) }))) return;
     void db.transaction('rw', db.tasks, async () => {
       await db.tasks.bulkDelete(Array.from(toDelete));
     }).then(() => {
@@ -408,10 +436,10 @@ export function TaskLedgerView(props: Props) {
   };
 
   const doBatchStatus = (status: TaskStatus) => {
-    if (selected.size === 0) return;
+    if (activeSelected.size === 0) return;
     const problems: string[] = [];
     const ids: string[] = [];
-    for (const id of selected) {
+    for (const id of activeSelected) {
       const r = records.find(x => x.id === id);
       if (!r) continue;
       const issues = validateTask({ ...r, status }, records, { forId: id });
@@ -468,19 +496,33 @@ export function TaskLedgerView(props: Props) {
       React.createElement('select', { className: 'tl-select', value: statusFilter, onChange: e => setStatusFilter(e.target.value) },
         React.createElement('option', { value: 'all' }, t('filter.all')),
         TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`)))),
+      React.createElement('button', {
+        className: 'tl-btn' + (showFilter ? ' tl-btn--active' : ''),
+        onClick: () => setShowFilter(v => !v),
+      }, t('actions.filter'), validFilterCount > 0 && React.createElement('span', { className: 'tl-filter-badge' }, String(validFilterCount))),
       React.createElement('button', { className: 'tl-btn', onClick: () => { setExpanded({}); } }, t('actions.collapseAll')),
       React.createElement('button', { className: 'tl-btn', onClick: () => { const all: Record<string, boolean> = {}; records.forEach(r => { if (childrenMap.has(r.id)) all[r.id] = true; }); setExpanded(all); } }, t('actions.expandAll')),
       React.createElement('div', { className: 'tl-grow' }),
       React.createElement('button', { className: 'tl-btn', onClick: () => setShowColumns(v => !v) }, t('actions.columns')),
-      React.createElement('button', { className: 'tl-btn', disabled: selected.size === 0, onClick: () => doBatchStatus('进行中') }, t('status.进行中')),
-      React.createElement('button', { className: 'tl-btn', disabled: selected.size === 0, onClick: () => doBatchStatus('已完成') }, t('status.已完成')),
-      React.createElement('button', { className: 'tl-btn', disabled: selected.size === 0, onClick: doDelete }, t('actions.delete')),
+      React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: () => doBatchStatus('进行中') }, t('status.进行中')),
+      React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: () => doBatchStatus('已完成') }, t('status.已完成')),
+      React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: doDelete }, t('actions.delete')),
       React.createElement('button', { className: 'tl-btn', onClick: () => doExport('csv') }, t('export.csv')),
       React.createElement('button', { className: 'tl-btn', onClick: () => doExport('json') }, t('export.json')),
       React.createElement('button', { className: 'tl-btn', onClick: downloadLog }, t('log.export')),
       React.createElement('button', { className: 'tl-btn', onClick: openImport }, t('actions.import')),
       React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: () => setDrawer({ mode: 'create', parentId: null }) }, t('actions.add')),
     ),
+    showFilter && React.createElement(FilterPanel, {
+      t,
+      filter,
+      onChange: updateFilter,
+      onClose: () => setShowFilter(false),
+      matchCount: hitSet ? hitSet.size : derived.length,
+      total: derived.length,
+      taskTypes: taskTypeOptions,
+      tags: tagOptions,
+    }),
     notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
     showColumns && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
       React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
