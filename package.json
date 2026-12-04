@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-ledger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Task ledger (任务台账) panel for DeepSeek Harness: 18-field tree, weekly update, dashboard, AI analysis and in-panel chat assistant.",
