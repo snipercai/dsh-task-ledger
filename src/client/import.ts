@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { validateTask, yyyyMMdd, type ValidationIssue } from './compute';
+import { nameTooLong, validateTask, yyyyMMdd, type ValidationIssue } from './compute';
 import { taskTypeCode, TASK_TYPE_PRESETS, type TaskRecord, type TaskStatus } from './types';
 
 export type ImportFormat = 'json' | 'csv' | 'excel';
@@ -445,6 +445,7 @@ export function analyzeImport(
     const issues: ValidationIssue[] = [];
     if (dupIdx.has(i)) issues.push({ id, field: 'id', messageKey: 'validation.duplicateId', params: { value: id } });
     issues.push(...validateTask(records[i], allRecords, { forId: id }));
+    if (nameTooLong(records[i].name)) issues.push({ id, field: 'name', messageKey: 'validation.nameTooLong' });
     const ok = issues.length === 0;
     if (ok) validCount++;
     rows.push({ rowIndex: i, id, record: ok ? records[i] : null, cells: cellsFromRecord(records[i]), issues });

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { suggestTaskId, validateTask } from '../compute';
+import { nameTooLong, suggestTaskId, TASK_NAME_MAX_LENGTH, validateTask } from '../compute';
 import { nextTaskId } from '../db';
 import { tr, type Translate } from '../i18n';
 import { addCustomTaskTag, addCustomTaskType, allTaskTags, allTaskTypes } from '../options';
@@ -114,8 +114,12 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
 
   const save = async () => {
     const problems = validateTask(form, existing, { forId: initial?.id });
-    if (problems.length) {
-      setIssues(problems.map(p => tr(p.messageKey, p.params)));
+    const messages = problems.map(p => tr(p.messageKey, p.params));
+    // 仅限制本次录入的名称，存量超长记录改其它字段不受影响。
+    const nameChanged = !initial || form.name !== initial.name;
+    if (nameChanged && nameTooLong(form.name)) messages.push(tr('validation.nameTooLong'));
+    if (messages.length) {
+      setIssues(messages);
       return;
     }
     await onSave(form, !initial);
@@ -164,7 +168,7 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
           ),
         )),
         field(t, 'taskId', () => React.createElement('input', { className: 'tl-input', value: form.taskId, onChange: e => set('taskId', e.target.value) })),
-        field(t, 'name', () => React.createElement('input', { className: 'tl-input', value: form.name, onChange: e => set('name', e.target.value) })),
+        field(t, 'name', () => React.createElement('input', { className: 'tl-input', value: form.name, maxLength: TASK_NAME_MAX_LENGTH, onChange: e => set('name', e.target.value) })),
         field(t, 'owner', () => React.createElement('input', { className: 'tl-input', value: form.owner, onChange: e => set('owner', e.target.value) })),
         field(t, 'coOwner', () => React.createElement('input', { className: 'tl-input', value: form.coOwner, onChange: e => set('coOwner', e.target.value) })),
         field(t, 'status', () => React.createElement('select', { className: 'tl-select', value: form.status, onChange: e => set('status', e.target.value as TaskStatus) },

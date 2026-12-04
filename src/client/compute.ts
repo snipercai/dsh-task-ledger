@@ -129,6 +129,14 @@ export function suggestTaskId(
   return `${prefix}-${String(idx).padStart(2, '0')}`;
 }
 
+/** 任务名称最大长度（按 Unicode 码点计，中英均算 1）。 */
+export const TASK_NAME_MAX_LENGTH = 30;
+
+/** 任务名称是否超长（按去首尾空白后的码点数判断）。 */
+export function nameTooLong(name: string | null | undefined): boolean {
+  return Array.from((name ?? '').trim()).length > TASK_NAME_MAX_LENGTH;
+}
+
 /** 字段级即时校验；返回问题列表（空为通过）。 */
 export function validateTask(record: Partial<TaskRecord>, all: readonly TaskRecord[], opts?: { forId?: string }): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
