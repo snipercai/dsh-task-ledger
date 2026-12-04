@@ -341,6 +341,7 @@ export function TaskLedgerView(props: Props) {
     onExpandedChange: setExpanded,
     onColumnVisibilityChange: setColumnVisibility,
     onColumnSizingChange: setColumnSizing,
+    getRowId: row => row.id,
     getSubRows: row => filteredChildren.get(row.id) ?? [],
     getCoreRowModel: getCoreRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
