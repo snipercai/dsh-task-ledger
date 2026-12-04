@@ -1,5 +1,5 @@
 import { db, nextTaskId } from '../db';
-import { subtreeIds, suggestTaskId, validateTask, type ValidationIssue } from '../compute';
+import { nameTooLong, subtreeIds, suggestTaskId, validateTask, type ValidationIssue } from '../compute';
 import type { TaskRecord, TaskStatus } from '../types';
 import type { ActionOp, LedgerAction, TaskRef } from './protocol';
 
@@ -113,6 +113,7 @@ export function planActions(actions: readonly LedgerAction[], records: readonly 
     if (action.op === 'create') {
       const record = materializeCreate(action.task, working, today);
       const problems = validateTask(record, working).map(toPlanIssue);
+      if (nameTooLong(record.name)) problems.push({ messageKey: 'validation.nameTooLong', field: 'name' });
       issues.push(...problems);
       working.push(record);
       rows.push({
@@ -141,6 +142,9 @@ export function planActions(actions: readonly LedgerAction[], records: readonly 
         before.push(current);
         after.push(next);
         issues.push(...validateTask(next, working, { forId: id }).map(toPlanIssue));
+        if (action.patch.name !== undefined && nameTooLong(next.name)) {
+          issues.push({ messageKey: 'validation.nameTooLong', field: 'name' });
+        }
         const at = working.findIndex(record => record.id === id);
         if (at >= 0) working[at] = next;
       }

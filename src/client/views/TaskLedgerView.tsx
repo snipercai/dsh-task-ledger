@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { createColumnHelper, flexRender, getCoreRowModel, getExpandedRowModel, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { db } from '../db';
-import { daysBetween, deriveAll, subtreeIds, validateTask } from '../compute';
+import { daysBetween, deriveAll, nameTooLong, subtreeIds, validateTask } from '../compute';
 import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
 import { downloadLog, log } from '../logger';
@@ -15,6 +15,25 @@ import { TaskDetailDrawer } from './TaskDetailDrawer';
 
 const ROW_HEIGHT = 40;
 const columnHelper = createColumnHelper<TaskDerived>();
+/** 表头最小宽度 = 文案宽度 + 左右内边距 16 + 拖拽柄 6 + 右边框 1。 */
+const HEADER_CHROME_WIDTH = 23;
+
+/** 测量表头文案宽度，保证列宽不小于表头本身。 */
+function measureHeaderWidth(label: string): number {
+  let textWidth = 0;
+  try {
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (ctx) {
+      const family = getComputedStyle(document.body).fontFamily || 'sans-serif';
+      ctx.font = `600 12px ${family}`;
+      textWidth = ctx.measureText(label).width;
+    }
+  } catch {
+    /* 测量失败时回退估算 */
+  }
+  if (!textWidth) textWidth = label.length * 12;
+  return Math.ceil(textWidth) + HEADER_CHROME_WIDTH;
+}
 
 type EditableKind = 'text' | 'number' | 'date' | 'select';
 
@@ -27,11 +46,13 @@ interface EditableProps {
   display?: string;
   cellClass?: string;
   title?: string;
+  /** 与展开箭头、行内操作按钮同行时使用，避免占满整行。 */
+  flex?: boolean;
   onCommit: (raw: string) => void;
 }
 
 function EditableCell(props: EditableProps) {
-  const { value, kind, options, display, cellClass, title, onCommit } = props;
+  const { value, kind, options, display, cellClass, title, flex, onCommit } = props;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const finishedRef = useRef(false);
@@ -77,7 +98,8 @@ function EditableCell(props: EditableProps) {
       },
     });
   }
-  return React.createElement('span', { className: cellClass, title: title, onClick: start }, (display ?? initial) || '\u00A0');
+  const className = 'tl-cell-edit' + (flex ? ' tl-cell-edit--flex' : '') + (cellClass ? ` ${cellClass}` : '');
+  return React.createElement('span', { className, title: title, onClick: start }, (display ?? initial) || '\u00A0');
 }
 
 interface Props { t: Translate }
@@ -96,6 +118,11 @@ export function TaskLedgerView(props: Props) {
   }, [records, today]);
   const idSet = useMemo(() => new Set(records.map(r => r.id)), [records]);
   const taskTypeOptions = useMemo(() => allTaskTypes(records), [records]);
+  const headerMinSize = useMemo(() => {
+    const map: Record<string, number> = { __select: 32 };
+    for (const colId of COLUMN_IDS) map[colId] = measureHeaderWidth(t(`columns.${colId}`));
+    return map;
+  }, [t]);
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState('');
@@ -187,6 +214,10 @@ export function TaskLedgerView(props: Props) {
   const patchCell = (id: string, field: keyof TaskDerived, raw: string) => {
     const record = records.find(r => r.id === id);
     if (!record) return;
+    if (field === 'name' && nameTooLong(raw)) {
+      setNotice({ text: tr('validation.nameTooLong'), error: true });
+      return;
+    }
     // 日期/数值空串转 null；文本字段保持空串，避免 null 在筛选/展示中崩溃。
     const isDate = field === 'plannedDate' || field === 'actualDate' || field === 'lastUpdated';
     const value: unknown = field === 'workload' ? (raw === '' ? null : Number(raw))
@@ -248,17 +279,20 @@ export function TaskLedgerView(props: Props) {
         id: colId,
         header: info => React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
           React.createElement('span', { style: { flex: 1 } }, t(`columns.${colId}`)),
+          // 手柄覆盖右侧内边距并压住分隔线，贴近边框悬停即可触发调整样式。
           React.createElement('div', {
             onMouseDown: info.header.getResizeHandler(),
             onTouchStart: info.header.getResizeHandler(),
-            style: { width: 6, cursor: 'col-resize', alignSelf: 'stretch' },
+            style: { position: 'absolute', top: 0, bottom: 0, right: -4, width: 12, cursor: 'col-resize' },
           })),
-        size: colId === 'name' ? 260
+        size: Math.max(headerMinSize[colId] ?? 0, colId === 'name' ? 260
           : colId === 'id' ? 150
           : colId === 'parentId' ? 150
           : colId === 'taskType' ? 140
           : colId === 'delayDays' || colId === 'isLeaf' ? 90
-          : 130,
+          : 130),
+        // 名称列还承载展开箭头与行内按钮，保留一个可用的最小宽度。
+        minSize: isName ? Math.max(headerMinSize[colId], 260) : headerMinSize[colId],
         enableResizing: true,
         cell: info => {
           const row = info.row.original;
@@ -282,11 +316,10 @@ export function TaskLedgerView(props: Props) {
               editable
                 ? React.createElement(EditableCell, {
                     value: value as string | number | null, kind: 'text',
-                    title: String(value ?? ''), cellClass,
+                    title: String(value ?? ''), cellClass, flex: true,
                     onCommit: raw => patchCell(row.id, 'name', raw),
                   })
                 : React.createElement('span', { className: cellClass }, String(value ?? '')),
-              React.createElement('span', { style: { flex: 1 } }),
               React.createElement('button', {
                 className: 'tl-btn', title: t('actions.addChild'),
                 style: { padding: '0 6px', fontSize: 11 },
@@ -332,7 +365,7 @@ export function TaskLedgerView(props: Props) {
       }));
     }
     return defs;
-  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions]);
+  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, headerMinSize]);
 
   const table = useReactTable({
     data: roots,
@@ -349,6 +382,7 @@ export function TaskLedgerView(props: Props) {
     columnResizeMode: 'onChange',
   });
 
+  const tableWidth = table.getVisibleLeafColumns().reduce((sum, col) => sum + col.getSize(), 0);
   const rows = table.getRowModel().rows;
   const parentRef = useRef<HTMLDivElement | null>(null);
   const rowVirtualizer = useVirtualizer({
@@ -455,7 +489,7 @@ export function TaskLedgerView(props: Props) {
           t(`columns.${col.id}`))))),
     React.createElement('div', { className: 'tl-table-wrap', ref: parentRef },
       React.createElement('div', { style: { height: totalSize, position: 'relative', minWidth: '100%' } },
-        React.createElement('table', { className: 'tl-table' },
+        React.createElement('table', { className: 'tl-table', style: { width: tableWidth } },
           React.createElement('thead', null,
             table.getHeaderGroups().map(hg => React.createElement('tr', { key: hg.id },
               hg.headers.map(header => React.createElement('th', {
@@ -463,7 +497,6 @@ export function TaskLedgerView(props: Props) {
                 className: 'tl-th' + (header.column.id === 'name' || header.column.id === '__select' ? ' tl-th--sticky' : ''),
                 style: {
                   width: header.getSize(),
-                  minWidth: header.column.id === 'name' ? 260 : header.getSize(),
                   ...(header.column.id === 'name' || header.column.id === '__select' ? { left: header.column.id === 'name' ? 32 : 0 } : {}),
                 },
               }, flexRender(header.column.columnDef.header, header.getContext())))))),
@@ -477,7 +510,6 @@ export function TaskLedgerView(props: Props) {
                   className: 'tl-td' + (cell.column.id === 'name' || cell.column.id === '__select' ? ' tl-td--sticky' : ''),
                   style: {
                     width: cell.column.getSize(),
-                    minWidth: cell.column.id === 'name' ? 260 : cell.column.getSize(),
                     ...(cell.column.id === 'name' || cell.column.id === '__select' ? { left: cell.column.id === 'name' ? 32 : 0 } : {}),
                   },
                 }, flexRender(cell.column.columnDef.cell, cell.getContext()))));

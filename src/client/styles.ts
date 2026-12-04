@@ -31,12 +31,14 @@ export const CSS = `
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-size: 12px;
 }
 .tl-table-wrap { flex: 1; overflow: auto; position: relative; }
-table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; width: max-content; min-width: 100%; }
+table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; table-layout: fixed; min-width: 100%; }
 .tl-th {
   position: sticky; top: 0; z-index: 3; background: var(--dsw-alias-bg-layer-1);
-  border-bottom: 1px solid var(--dsw-alias-border-l2); text-align: left; padding: 6px 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2); border-right: 1px solid var(--dsw-alias-border-l1);
+  text-align: left; padding: 6px 8px; box-sizing: border-box;
   color: var(--dsw-alias-label-secondary); font-weight: 600; white-space: nowrap;
 }
+.tl-th:last-child { border-right: none; }
 .tl-th--sticky { position: sticky; left: 0; z-index: 5; background: var(--dsw-alias-bg-layer-1); }
 .tl-row { --tl-row-bg: var(--dsw-alias-bg-base); background: var(--tl-row-bg); height: 40px; }
 .tl-row:hover { background: var(--dsw-alias-bg-layer-1); }
@@ -50,6 +52,8 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-cell--error { color: var(--dsw-alias-state-error-primary); }
 .tl-cell--warn { color: var(--dsw-alias-state-warn-primary); }
 .tl-expand { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; cursor: pointer; margin-right: 2px; color: var(--dsw-alias-label-secondary); }
+.tl-cell-edit { display: flex; align-items: center; width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; box-sizing: border-box; height: 100%; min-width: 0; overflow: hidden; cursor: text; }
+.tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0; }
 .tl-cell-input { width: 100%; min-width: 60px; padding: 3px 4px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px; }
 .tl-empty { padding: 40px; text-align: center; color: var(--dsw-alias-label-secondary); }
 .tl-drawer-overlay { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 40%, transparent); display: flex; justify-content: flex-end; }
