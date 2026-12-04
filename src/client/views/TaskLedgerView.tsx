@@ -130,7 +130,7 @@ export function TaskLedgerView(props: Props) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [drawer, setDrawer] = useState<{ mode: 'create' | 'edit'; parentId?: string | null; initial?: TaskDerived | null } | null>(null);
+  const [drawer, setDrawer] = useState<{ mode: 'create' | 'edit'; parentId?: string | null; presetTaskType?: string | null; initial?: TaskDerived | null } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [showColumns, setShowColumns] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -337,6 +337,8 @@ export function TaskLedgerView(props: Props) {
             const kids = filteredChildren.get(row.id) ?? [];
             const hasKids = kids.length > 0;
             const isExpanded = !!info.row.getIsExpanded();
+            const boldClass = !row.isLeaf ? 'tl-cell--bold' : '';
+            const nameCellClass = [cellClass, boldClass].filter(Boolean).join(' ');
             return React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
               hasKids
                 ? React.createElement('span', { className: 'tl-expand', onClick: () => info.row.toggleExpanded() }, isExpanded ? '▾' : '▸')
@@ -344,14 +346,14 @@ export function TaskLedgerView(props: Props) {
               editable
                 ? React.createElement(EditableCell, {
                     value: value as string | number | null, kind: 'text',
-                    title: String(value ?? ''), cellClass, flex: true,
+                    title: String(value ?? ''), cellClass: nameCellClass, flex: true,
                     onCommit: raw => patchCell(row.id, 'name', raw),
                   })
-                : React.createElement('span', { className: cellClass }, String(value ?? '')),
+                : React.createElement('span', { className: nameCellClass }, String(value ?? '')),
               React.createElement('button', {
                 className: 'tl-btn', title: t('actions.addChild'),
                 style: { padding: '0 6px', fontSize: 11 },
-                onClick: (e: React.MouseEvent) => { e.stopPropagation(); setDrawer({ mode: 'create', parentId: row.id }); },
+                onClick: (e: React.MouseEvent) => { e.stopPropagation(); setDrawer({ mode: 'create', parentId: row.id, presetTaskType: row.taskType }); },
               }, '＋'),
               React.createElement('button', {
                 className: 'tl-btn', title: t('actions.edit'),
@@ -566,6 +568,7 @@ export function TaskLedgerView(props: Props) {
       t,
       mode: drawer.mode,
       parentId: drawer.parentId,
+      presetTaskType: drawer.presetTaskType,
       initial: (drawer.initial ?? null) as any,
       existing: records,
       onClose: () => setDrawer(null),

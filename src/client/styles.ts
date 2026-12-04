@@ -53,6 +53,7 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-row:hover .tl-td--sticky { background: var(--dsw-alias-bg-layer-1); }
 .tl-cell--error { color: var(--dsw-alias-state-error-primary); }
 .tl-cell--warn { color: var(--dsw-alias-state-warn-primary); }
+.tl-cell--bold { font-weight: 600; }
 .tl-expand { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; cursor: pointer; margin-right: 2px; color: var(--dsw-alias-label-secondary); }
 .tl-cell-edit { display: flex; align-items: center; width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; box-sizing: border-box; height: 100%; min-width: 0; overflow: hidden; cursor: text; }
 .tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0; }
