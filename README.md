@@ -28,7 +28,7 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 - 客户端为单 chunk `window.__ModuleLoader__.load({ id, factory })`，React/cordis 走基线外部模块。
 - `locale` 用动态 `ctx.inject(['locale'], cb)`；组件内无中英文字面量，状态枚举存储始终为中文数据值、展示走 `t()`。
 - 数据派生字段（`isLeaf`/`isDelayed`/`delayDays`）运行时计算，不持久化。
-- 对话助手通过 `ctx.sessions` 复用宿主模型能力；写操作以 `ledger-actions` 动作块表达，先校验、再人工确认、最后在单个 Dexie 事务中执行。
+- 对话助手通过 `ctx.sessions` 复用宿主模型能力；写操作以 `ledger-actions` 动作块表达，先校验、再人工确认、最后在单个 Dexie 事务中执行。台账上下文按「全量统计摘要 + 相关任务明细 + 会话增量」发送，避免大台账多轮对话时 token 线性增长。
 
 ## 项目结构
 

@@ -6,7 +6,7 @@ import {
   uploadAttachment,
   type PendingAttachment,
 } from '../chat/attachments';
-import { buildChatPrompt, buildLedgerSnapshot, USER_QUESTION_MARKER } from '../chat/context';
+import { buildChatPrompt, buildLedgerSnapshot, clearSnapshotCache, USER_QUESTION_MARKER } from '../chat/context';
 import {
   currentModelLabel,
   currentModelValue,
@@ -368,6 +368,7 @@ export function LedgerChatPanel({
     if (sessionId) {
       const binding = await attach(sessionId);
       if (binding) return binding;
+      clearSnapshotCache(String(sessionId));
       try {
         localStorage.removeItem(SESSION_KEY);
       } catch {
@@ -452,9 +453,11 @@ export function LedgerChatPanel({
       stored = null;
     }
     if (!stored) return;
+    const storedId = stored;
     void attach(stored).then(binding => {
       if (!binding) throw new Error('stored session unavailable');
     }).catch(() => {
+      clearSnapshotCache(storedId);
       try {
         localStorage.removeItem(SESSION_KEY);
       } catch {
@@ -815,6 +818,7 @@ export function LedgerChatPanel({
     }
     setBusy(true);
     setNotice(null);
+    let snapshotSessionId: string | undefined;
     try {
       const binding = await ensureBinding();
       if (!binding) {
@@ -833,7 +837,8 @@ export function LedgerChatPanel({
         receipts = uploaded;
       }
       const derived = deriveAll(recordsRef.current, todayRef.current);
-      const snapshot = buildLedgerSnapshot(derived);
+      snapshotSessionId = binding?.session?.sessionId ? String(binding.session.sessionId) : undefined;
+      const snapshot = buildLedgerSnapshot(derived, { userText: text, sessionId: snapshotSessionId, today: todayRef.current });
       const prompt = buildChatPrompt(text || t('chat.attachmentOnly'), snapshot, todayRef.current);
       // 宿主只识别提示词开头的 /skill；台账提示词需要包在后面。
       const skillMatch = /^\/([^\s/]+)/.exec(text);
@@ -844,6 +849,7 @@ export function LedgerChatPanel({
       ];
       const result = await binding.session.prompt(parts, 'queue');
       if (result && result.ok === false) {
+        if (snapshotSessionId) clearSnapshotCache(snapshotSessionId);
         setNotice({ key: 'chat.sendFailed', error: true });
         return;
       }
@@ -853,6 +859,7 @@ export function LedgerChatPanel({
       setSkillOpen(false);
       setSkillOptions([]);
     } catch {
+      if (snapshotSessionId) clearSnapshotCache(snapshotSessionId);
       setNotice({ key: 'chat.sendFailed', error: true });
     } finally {
       setBusy(false);
@@ -871,6 +878,17 @@ export function LedgerChatPanel({
       // 工作区不可用时继续使用默认 cwd。
     }
     cancelRecording();
+    let currentSessionId: string | null = bindingRef.current?.session?.sessionId
+      ? String(bindingRef.current.session.sessionId)
+      : null;
+    if (!currentSessionId) {
+      try {
+        currentSessionId = localStorage.getItem(SESSION_KEY);
+      } catch {
+        currentSessionId = null;
+      }
+    }
+    if (currentSessionId) clearSnapshotCache(currentSessionId);
     detach();
     try {
       localStorage.removeItem(SESSION_KEY);
