@@ -17,6 +17,7 @@ export interface TaskDetailDrawerProps {
   t: Translate;
   mode: 'create' | 'edit';
   parentId?: string | null;
+  presetTaskType?: string | null;
   initial?: TaskRecord | null;
   existing: readonly TaskRecord[];
   onClose: () => void;
@@ -25,9 +26,9 @@ export interface TaskDetailDrawerProps {
 
 type FormState = TaskRecord;
 
-function emptyForm(parentId: string | null, existing: readonly TaskRecord[], now: string): FormState {
+function emptyForm(parentId: string | null, existing: readonly TaskRecord[], now: string, presetTaskType?: string | null): FormState {
   const id = nextTaskId(existing.map(r => r.id));
-  const taskType = 'SP';
+  const taskType = (presetTaskType && taskTypeCode(presetTaskType)) || 'SP';
   return {
     id,
     parentId,
@@ -52,11 +53,11 @@ const inlineRowStyle: React.CSSProperties = { display: 'flex', gap: 8, alignItem
 const chipStyle: React.CSSProperties = { padding: '2px 10px', fontSize: 12 };
 
 export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
-  const { t, mode, parentId, initial, existing, onClose, onSave } = props;
+  const { t, mode, parentId, presetTaskType, initial, existing, onClose, onSave } = props;
   const now = useMemo(() => localNow(), []);
   const [form, setForm] = useState<FormState>(() => {
     if (mode === 'edit' && initial) return { ...initial };
-    return emptyForm(parentId ?? null, existing, now);
+    return emptyForm(parentId ?? null, existing, now, presetTaskType);
   });
   const [issues, setIssues] = useState<string[]>([]);
   const [typeOptions, setTypeOptions] = useState<TaskTypeOption[]>(() => allTaskTypes(existing));
