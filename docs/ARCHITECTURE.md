@@ -6,7 +6,7 @@
 
 设计目标：
 
-- **零后端**：所有任务数据留在用户浏览器，插件停用或关闭页面不丢数据。
+- **零后端**：任务数据默认只留在用户浏览器，插件停用或关闭页面不丢数据；仅底部对话助手会把全量统计摘要与相关任务明细随消息交给宿主配置的模型。
 - **跟随宿主主题与语言**：颜色全部走语义 token，文案走 locale 服务。
 - **可独立分发**：`lib/client.js` 为单 chunk 产物，安装目录即可使用。
 
@@ -18,6 +18,7 @@ flowchart TB
     HOSTHALF["index.js<br/>export function apply()"]
     LOADER["window.__ModuleLoader__"]
     SLOTS["槽位系统<br/>sidebar.panellist / main"]
+    SESS["ctx.sessions<br/>宿主模型会话"]
     LOCALE["locale 服务（可选）"]
   end
 
@@ -28,14 +29,16 @@ flowchart TB
     WEEKLY["WeeklyUpdateView"]
     DASH["DashboardView"]
     AI["AIAnalysisView"]
+    CHAT["LedgerChatPanel"]
     IO["import.ts / export.ts"]
     COMPUTE["compute.ts / dashboard.ts / ai.ts"]
+    FILTER["filter.ts / views/FilterPanel.tsx"]
     DB["db.ts（Dexie）"]
   end
 
   subgraph STORAGE["浏览器存储与第三方库"]
     IDB[("IndexedDB<br/>dsh-task-ledger")]
-    LS[("localStorage<br/>列偏好 / 自定义选项 / 日志")]
+    LS[("localStorage<br/>列偏好 / 筛选条件 / 自定义选项 / 日志")]
     ECH["ECharts"]
     XLSX["xlsx"]
   end
@@ -49,12 +52,18 @@ flowchart TB
   ROOT --> WEEKLY
   ROOT --> DASH
   ROOT --> AI
+  ROOT --> CHAT
+  CHAT -.->|发送提示词 / 订阅事件| SESS
   LEDGER --> IO
   LEDGER --> COMPUTE
+  LEDGER --> FILTER
+  FILTER --> COMPUTE
   WEEKLY --> DB
   LEDGER --> DB
   DASH --> COMPUTE
   AI --> COMPUTE
+  CHAT --> COMPUTE
+  CHAT --> DB
   COMPUTE --> DB
   DB --> IDB
   LEDGER --> LS
@@ -69,22 +78,31 @@ flowchart TB
 | `index.js` | Host 半边入口，当前为空实现 | 无 |
 | `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
 | `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
-| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载四个视图与错误边界 | → 各视图 |
-| `views/TaskLedgerView.tsx` | 台账主表格：筛选、行内编辑、批量操作、列偏好 | → db、compute、import/export |
+| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
+| `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、高级筛选、行内编辑、批量操作、列偏好 | → db、compute、filter、options、import/export |
+| `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
 | `views/WeeklyUpdateView.tsx` | 周更新：筛选叶子任务并逐行写回 | → db、compute |
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
+| `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
 | `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉 | → compute、options |
 | `views/ImportDialog.tsx` | 导入向导：字段映射、预览、错误提示 | → import |
 | `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
 | `db.ts` | Dexie 表结构、版本迁移、任务 ID 生成 | → types、compute |
 | `compute.ts` | 日期工具、延期判定、叶子判定、派生、校验、建议任务 ID | → types |
+| `filter.ts` | 筛选模型、按字段类型运算符、纯函数求值、条件 localStorage 持久化 | → types、compute |
 | `dashboard.ts` | 叶子任务统计与图表 option 构建 | → types |
 | `ai.ts` | 统计 JSON 与默认提示词生成 | → types |
+| `chat/protocol.ts` | `ledger-actions` 动作块解析与结构校验 | → types |
+| `chat/context.ts` | 全量摘要、相关任务选择、会话增量缓存与提示词组装 | → types、compute、dashboard |
+| `chat/actions.ts` | 任务引用解析、校验计划、单事务执行 | → db、compute、types |
+| `chat/model.ts` | 会话模型目录投影、分组与当前模型标签 | 宿主 `ctx.modelDirectories` |
+| `chat/attachments.ts` | 附件队列、图片/文件分流上传、receipt 管理 | 宿主 `ctx.fileUpload` |
+| `chat/voice.ts` | 语音就绪订阅、麦克风采集、重采样与 WAV 编码 | 宿主 `ctx.remote.speech` |
 | `import.ts` | CSV 解析、字段映射、两阶段导入 | → types、compute |
 | `export.ts` | CSV/JSON 序列化与浏览器下载 | → types |
 | `types.ts` | 持久化类型、状态/类型/标签预置、18 列定义 | 无 |
-| `options.ts` | 自定义任务类型/标签（localStorage） | → types |
+| `options.ts` | 自定义任务类型/标签、任务类型排序（localStorage） | → types |
 | `store.ts` | Zustand：列宽/显隐偏好（localStorage） | 无 |
 | `hooks.ts` | 实时查询与今日日期 Hook | → db、compute |
 | `i18n.ts` + `locales/` | 中英文词典、`t` 绑定、中文兜底 | 宿主 locale 服务 |
@@ -103,6 +121,19 @@ flowchart TB
 4. `useLiveQuery` 订阅 `db.tasks`，数据变化自动触发重新渲染。
 5. `deriveAll` 计算 `isLeaf` / `isDelayed` / `delayDays`，供各视图使用。
 
+### 筛选
+
+1. `TaskLedgerView` 启动时从 localStorage 键 `dsh-task-ledger:filter` 读取根条件组，并监听条件变更实时写回。
+2. `evaluateFilter(derived, filter, today)` 按组逻辑递归求值：未完成条件与空组忽略，无有效条件时返回 `null`（表示未启用高级筛选）；相对日期使用显式传入的 `today`。
+3. 高级筛选命中集与搜索框的快速命中集取交集，得到最终 `hitSet`；表格渲染时再把祖先路径加入可见集并灰显。
+4. 匹配统计、勾选可用性、批量操作与导出范围均基于最终 `hitSet`。
+
+### 排序
+
+1. `options.ts` 提供默认类型顺序（按类型名称）与用户自定义顺序（localStorage `dsh-task-ledger:task-type-order`，按类型编码保存）。
+2. `orderTaskTypes` 依次按「用户保存顺序 → 默认名称顺序 → 其余选项」生成类型优先级；新任务类型自动补到末尾。
+3. `TaskLedgerView` 把优先级映射为 `typeRank`，对根任务与各层子任务按「类型优先级 → taskId 自然升序」排序后交给 TanStack Table 渲染；在「类型排序」面板调整后立即重排并持久化。
+
 ### 任务编辑
 
 1. 行内编辑或详情抽屉产生字段变更。
@@ -119,12 +150,19 @@ flowchart TB
 
 ### 导出
 
-以当前筛选命中集合为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
+以最终命中集合（快速搜索 ∩ 高级筛选）为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
 
 ### 看板与 AI 分析
 
 - 看板：仅取叶子任务 → `buildStats` 汇总 → 生成 ECharts option → 渲染。
 - AI 分析：同样基于叶子任务统计，`buildStatsJson` 生成 JSON，`buildDefaultPrompt` 生成提示词，用户可复制或发送到当前会话。
+
+### 对话操作
+
+1. 用户发送自然语言，客户端生成「全量统计摘要 + 相关任务明细」与协议提示词；同一会话首轮发送基础明细，后续只发送新增 / 变更 / 删除的增量，经 `ctx.sessions` 进入宿主会话。
+2. 订阅会话事件流，将 `user/message` 与 `assistant/message` 投影到对话区；一轮结束后解析最后一个助手消息中的 `ledger-actions` 动作块。
+3. 客户端解析任务引用、合并字段并逐条 `validateTask`，生成确认计划；重名或缺失的引用直接标记为阻塞。
+4. 用户确认后在一个 Dexie 事务中执行；任一条失败整批回滚，live query 把结果刷新到各视图。
 
 ## 关键设计决策
 
@@ -133,17 +171,27 @@ flowchart TB
 | 客户端单 chunk + 外部模块 | DSH 通过 `__ModuleLoader__` 加载插件；React/cordis 由宿主提供，避免双实例 |
 | 状态枚举以中文持久化 | 历史数据兼容；展示层经 i18n 翻译，存储值不随语言变化 |
 | 派生字段不落库 | 避免数据冗余与不一致；延期依赖显式传入的 `today`，便于测试和跨日刷新 |
+| 筛选求值为纯函数 | 与 UI/存储解耦，便于复用与验证；相对日期显式传入 `today`，条件单独存 localStorage |
 | Dexie 版本只增不改 | 保护用户本地数据，迁移可回放 |
 | 看板只统计叶子任务 | 父任务为汇总节点，避免重复计数 |
 | 导入两阶段 | 先校验后写入，整批事务保证一致性 |
 | 颜色使用语义 token | 自动适配宿主深浅色主题，避免硬编码颜色 |
 | 数据仅存浏览器 | 无后端依赖，降低部署与安全面 |
+| 对话复用宿主会话 | 不引入模型密钥与外部请求；台账摘要与任务明细经宿主配置的模型处理 |
+| 对话上下文分层 + 会话增量 | 全量摘要保证统计口径，相关明细保证点名任务可见，增量避免快照随轮次累积 |
+| 对话写操作需人工确认 | 模型输出视为不可信输入，避免误改或误删本地数据 |
 
 ## 外部依赖
 
 | 依赖 | 用途 | 引入方式 |
 | ---- | ---- | -------- |
 | `@deepseek-ai/dsh` | 宿主与客户端运行时 | peer dependency，外部模块 |
+| `ctx.sessions` | 对话助手复用宿主模型会话 | 宿主提供服务，不打包 |
+| `ctx.modelDirectories` | 会话级模型选择，与 DSH 模型选择器共享状态 | 宿主提供服务，缺失时隐藏选择器 |
+| `ctx.fileUpload` | 附件上传并获取 prompt receipt | 宿主提供服务，缺失时禁用附件 |
+| `ctx.remote.speech` | 语音转写（实验性，需语音 Bundle） | 宿主提供服务，缺失时隐藏麦克风 |
+| `ctx.remote.skills` | 当前会话可用 skill 列表 | 宿主提供服务，缺失时仅保留手动 `/name` |
+| `ctx.uiWorkspace` / `ctx.workspaces` | 创建并复用 `~/.dsh/task-ledger` 专用工作区 | 首次新建会话时懒创建；native-only picker 下从现有会话 cwd 推导，必要时系统选择器指定；失败回退默认 cwd |
 | `react` / `react-dom` | 视图渲染 | 宿主提供，外部模块 |
 | `cordis` | 插件上下文 | 宿主提供，外部模块 |
 | `dexie` | IndexedDB 封装 | 打包进 chunk |

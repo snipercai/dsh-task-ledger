@@ -15,11 +15,12 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 
 ## 功能
 
-- **任务台账**：18 列完整展示，树形结构（主键 `T-YYYYMMDD-NNN` + 展示层 `taskId`，如 `DS-01`），行内编辑、新增/子任务/编辑/物理删除（递归检查子树）、批量更新状态、筛选（命中 + 灰显祖先路径）、列显隐/列宽偏好（localStorage 持久化）、条件格式（延期/暂停/缺实际完成/超 14 天未更新/上级缺失，均引用 `--dsw-alias-*` token）。
+- **任务台账**：18 列完整展示，树形结构（主键 `T-YYYYMMDD-NNN` + 展示层 `taskId`，如 `DS-01`），行内编辑、新增/子任务（子任务默认继承父任务类型，负责人默认「蔡志强」可修改）/编辑/物理删除（递归检查子树）、批量更新状态、高级筛选面板（条件/条件组、且/或、按字段类型运算符、实时预览与 localStorage 持久化；命中 + 灰显祖先路径）、类型排序（默认按类型顺序、同类型按任务ID升序，可调整并持久化）、列显隐/列宽偏好（localStorage 持久化）、条件格式（延期/暂停/缺实际完成/超 14 天未更新/上级缺失，均引用 `--dsw-alias-*` token）；父任务名称列粗体显示以区分层级。
 - **周更新**：仅叶子且状态为进行中/待启动/暂停，只编辑状态、实际完成、进展、最近更新，提交时逐行合并写回。
 - **看板**：仅统计叶子任务，9 张卡片 + 4 个 ECharts 图表。
 - **AI 分析**：生成统计 JSON（含 workload 汇总）与默认提示词，可复制或在会话中讨论。
-- **导入导出**：CSV/JSON/Excel 导入（两阶段，校验通过整批写入），CSV/JSON 导出（18 列全列，范围为筛选命中集合）。
+- **对话助手**：主面板底部常驻可折叠对话区，复用 DSH 会话；支持语音输入、会话级模型选择、文件选择/拖拽上传与 `/` 技能联想；新建会话优先归属 `~/.dsh/task-ledger` 专用工作区「任务台账」（目录不可用时回退系统选择器或默认 cwd）；模型输出 `ledger-actions` 动作块，经用户确认后批量写入台账（新增、修改、批量改状态、递归删除）。
+- **导入导出**：CSV/JSON/Excel 导入（两阶段，校验通过整批写入），CSV/JSON 导出（18 列全列，范围为快速搜索与高级筛选的最终命中集合）。
 
 ## 技术要点
 
@@ -27,6 +28,8 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 - 客户端为单 chunk `window.__ModuleLoader__.load({ id, factory })`，React/cordis 走基线外部模块。
 - `locale` 用动态 `ctx.inject(['locale'], cb)`；组件内无中英文字面量，状态枚举存储始终为中文数据值、展示走 `t()`。
 - 数据派生字段（`isLeaf`/`isDelayed`/`delayDays`）运行时计算，不持久化。
+- 高级筛选为纯函数求值（`filter.ts`），相对日期显式传入 `today`；筛选条件持久化到 localStorage，与台账数据分离。
+- 对话助手通过 `ctx.sessions` 复用宿主模型能力；写操作以 `ledger-actions` 动作块表达，先校验、再人工确认、最后在单个 Dexie 事务中执行。台账上下文按「全量统计摘要 + 相关任务明细 + 会话增量」发送，避免大台账多轮对话时 token 线性增长。
 
 ## 项目结构
 
@@ -34,7 +37,7 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 .
 ├── index.js                # Host 半边入口
 ├── cordis.patch.yml        # 插件注入清单
-├── src/client/             # 客户端源码（index.ts、views、db、compute 等）
+├── src/client/             # 客户端源码（index.ts、views、chat、db、compute 等）
 ├── locale/                 # 插件市场展示元数据（zh/en）
 ├── lib/client.js           # 构建产物（随仓库提交）
 ├── build.mjs               # esbuild 构建脚本
@@ -46,6 +49,14 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 ```bash
 pnpm install
 node build.mjs   # 产出 lib/client.js
+```
+
+## 备份
+
+主仓库为 GitHub。内部 GitLab 的 `main` 是保护分支，备份统一推送到 `backup` 分支：
+
+```bash
+git push gitlab main:backup
 ```
 
 ## 相关文档

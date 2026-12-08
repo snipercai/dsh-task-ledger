@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { suggestTaskId, validateTask } from '../compute';
+import { nameTooLong, suggestTaskId, TASK_NAME_MAX_LENGTH, validateTask } from '../compute';
 import { nextTaskId } from '../db';
 import { tr, type Translate } from '../i18n';
 import { addCustomTaskTag, addCustomTaskType, allTaskTags, allTaskTypes } from '../options';
 import {
+  DEFAULT_OWNER,
   joinTaskTags,
   splitTaskTags,
   taskTypeCode,
@@ -17,6 +18,7 @@ export interface TaskDetailDrawerProps {
   t: Translate;
   mode: 'create' | 'edit';
   parentId?: string | null;
+  presetTaskType?: string | null;
   initial?: TaskRecord | null;
   existing: readonly TaskRecord[];
   onClose: () => void;
@@ -25,16 +27,16 @@ export interface TaskDetailDrawerProps {
 
 type FormState = TaskRecord;
 
-function emptyForm(parentId: string | null, existing: readonly TaskRecord[], now: string): FormState {
+function emptyForm(parentId: string | null, existing: readonly TaskRecord[], now: string, presetTaskType?: string | null): FormState {
   const id = nextTaskId(existing.map(r => r.id));
-  const taskType = 'SP';
+  const taskType = (presetTaskType && taskTypeCode(presetTaskType)) || 'SP';
   return {
     id,
     parentId,
     taskType,
     taskId: suggestTaskId(taskType, parentId, existing),
     name: '',
-    owner: '',
+    owner: DEFAULT_OWNER,
     coOwner: '',
     status: '待启动',
     plannedDate: null,
@@ -52,11 +54,11 @@ const inlineRowStyle: React.CSSProperties = { display: 'flex', gap: 8, alignItem
 const chipStyle: React.CSSProperties = { padding: '2px 10px', fontSize: 12 };
 
 export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
-  const { t, mode, parentId, initial, existing, onClose, onSave } = props;
+  const { t, mode, parentId, presetTaskType, initial, existing, onClose, onSave } = props;
   const now = useMemo(() => localNow(), []);
   const [form, setForm] = useState<FormState>(() => {
     if (mode === 'edit' && initial) return { ...initial };
-    return emptyForm(parentId ?? null, existing, now);
+    return emptyForm(parentId ?? null, existing, now, presetTaskType);
   });
   const [issues, setIssues] = useState<string[]>([]);
   const [typeOptions, setTypeOptions] = useState<TaskTypeOption[]>(() => allTaskTypes(existing));
@@ -114,8 +116,12 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
 
   const save = async () => {
     const problems = validateTask(form, existing, { forId: initial?.id });
-    if (problems.length) {
-      setIssues(problems.map(p => tr(p.messageKey, p.params)));
+    const messages = problems.map(p => tr(p.messageKey, p.params));
+    // 仅限制本次录入的名称，存量超长记录改其它字段不受影响。
+    const nameChanged = !initial || form.name !== initial.name;
+    if (nameChanged && nameTooLong(form.name)) messages.push(tr('validation.nameTooLong'));
+    if (messages.length) {
+      setIssues(messages);
       return;
     }
     await onSave(form, !initial);
@@ -130,7 +136,7 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
   const tagList = [...new Set([...tagOptions, ...selectedTags])];
 
   return React.createElement(
-    'div', { className: 'tl-drawer-overlay', onClick: e => { if (e.target === e.currentTarget) onClose(); } },
+    'div', { className: 'tl-drawer-overlay' },
     React.createElement('div', { className: 'tl-drawer' },
       React.createElement('div', { className: 'tl-drawer-head' },
         React.createElement('div', { className: 'tl-grow', style: { fontWeight: 600 } },
@@ -164,7 +170,7 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
           ),
         )),
         field(t, 'taskId', () => React.createElement('input', { className: 'tl-input', value: form.taskId, onChange: e => set('taskId', e.target.value) })),
-        field(t, 'name', () => React.createElement('input', { className: 'tl-input', value: form.name, onChange: e => set('name', e.target.value) })),
+        field(t, 'name', () => React.createElement('input', { className: 'tl-input', value: form.name, maxLength: TASK_NAME_MAX_LENGTH, onChange: e => set('name', e.target.value) })),
         field(t, 'owner', () => React.createElement('input', { className: 'tl-input', value: form.owner, onChange: e => set('owner', e.target.value) })),
         field(t, 'coOwner', () => React.createElement('input', { className: 'tl-input', value: form.coOwner, onChange: e => set('coOwner', e.target.value) })),
         field(t, 'status', () => React.createElement('select', { className: 'tl-select', value: form.status, onChange: e => set('status', e.target.value as TaskStatus) },
