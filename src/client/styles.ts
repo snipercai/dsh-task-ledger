@@ -235,6 +235,15 @@ table.tl-import-table { border-collapse: separate; border-spacing: 0; font-size:
   border-radius: 8px; background: var(--dsw-alias-brand-primary);
   color: var(--dsw-alias-label-primary-foreground); font-size: 10px;
 }
+.tl-reminder-scroll { flex: 1; overflow: auto; }
+.tl-reminder-section { border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.tl-reminder-title {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 10px 12px 6px; font-size: 13px; font-weight: 600;
+  margin: 0; color: var(--dsw-alias-label-primary);
+}
+.tl-reminder-title--delayed { color: var(--dsw-alias-state-error-primary); }
+.tl-reminder-count { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-secondary); }
 `;
 
 export function injectStyles(): void {

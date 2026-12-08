@@ -3,7 +3,7 @@ import { CSS } from '../styles';
 import type { Translate } from '../i18n';
 import type { AiServices } from './AIAnalysisView';
 import { TaskLedgerView } from './TaskLedgerView';
-import { WeeklyUpdateView } from './WeeklyUpdateView';
+import { ReminderView } from './ReminderView';
 import { DashboardView } from './DashboardView';
 import { AIAnalysisView } from './AIAnalysisView';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -14,7 +14,7 @@ interface Props {
   aiServices?: AiServices;
 }
 
-type TabKey = 'ledger' | 'weekly' | 'dashboard' | 'ai';
+type TabKey = 'ledger' | 'reminder' | 'dashboard' | 'ai';
 
 export function WorkbenchRoot(props: Props) {
   const { t, aiServices } = props;
@@ -22,13 +22,13 @@ export function WorkbenchRoot(props: Props) {
 
   const tabs: Array<[TabKey, string]> = [
     ['ledger', 'tabs.ledger'],
-    ['weekly', 'tabs.weekly'],
+    ['reminder', 'tabs.reminder'],
     ['dashboard', 'tabs.dashboard'],
     ['ai', 'tabs.ai'],
   ];
 
   const view = tab === 'ledger' ? React.createElement(TaskLedgerView, { t })
-    : tab === 'weekly' ? React.createElement(WeeklyUpdateView, { t })
+    : tab === 'reminder' ? React.createElement(ReminderView, { t })
     : tab === 'dashboard' ? React.createElement(DashboardView, { t })
     : React.createElement(AIAnalysisView, { t, aiServices });
 

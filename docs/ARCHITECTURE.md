@@ -26,7 +26,7 @@ flowchart TB
     ENTRY["src/client/index.ts"]
     ROOT["WorkbenchRoot"]
     LEDGER["TaskLedgerView"]
-    WEEKLY["WeeklyUpdateView"]
+    REMINDER["ReminderView"]
     DASH["DashboardView"]
     AI["AIAnalysisView"]
     CHAT["LedgerChatPanel"]
@@ -49,7 +49,7 @@ flowchart TB
   ENTRY -.->|ctx.inject 动态获取| LOCALE
   SLOTS --> ROOT
   ROOT --> LEDGER
-  ROOT --> WEEKLY
+  ROOT --> REMINDER
   ROOT --> DASH
   ROOT --> AI
   ROOT --> CHAT
@@ -58,7 +58,7 @@ flowchart TB
   LEDGER --> COMPUTE
   LEDGER --> FILTER
   FILTER --> COMPUTE
-  WEEKLY --> DB
+  REMINDER --> DB
   LEDGER --> DB
   DASH --> COMPUTE
   AI --> COMPUTE
@@ -81,7 +81,7 @@ flowchart TB
 | `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
 | `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、高级筛选、行内编辑、批量操作、列偏好 | → db、compute、filter、options、import/export |
 | `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
-| `views/WeeklyUpdateView.tsx` | 周更新：筛选叶子任务并逐行写回 | → db、compute |
+| `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期叶子任务聚合，列宽与列显隐，行内编辑并批量写回 | → db、compute、options、store |
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
 | `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
