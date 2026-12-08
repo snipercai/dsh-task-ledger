@@ -1,10 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { nameTooLong, suggestTaskId, TASK_NAME_MAX_LENGTH, validateTask } from '../compute';
+import { nameTooLong, suggestTaskId, sumDescendantWorkload, TASK_NAME_MAX_LENGTH, validateTask } from '../compute';
 import { db, nextTaskId } from '../db';
 import { tr, type Translate } from '../i18n';
-import { addCustomTaskTag, addCustomTaskType, allTaskTags, allTaskTypes, removeCustomTaskTag } from '../options';
 import {
-  DEFAULT_OWNER,
+  addCommonOwner,
+  addCustomTaskTag,
+  addCustomTaskType,
+  allTaskTags,
+  allTaskTypes,
+  getCommonOwners,
+  removeCommonOwner,
+  removeCustomTaskTag,
+} from '../options';
+import {
   joinTaskTags,
   splitTaskTags,
   taskTypeCode,
@@ -36,7 +44,7 @@ function emptyForm(parentId: string | null, existing: readonly TaskRecord[], now
     taskType,
     taskId: suggestTaskId(taskType, parentId, existing),
     name: '',
-    owner: DEFAULT_OWNER,
+    owner: '',
     coOwner: '',
     status: '待启动',
     plannedDate: null,
@@ -68,6 +76,10 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
   const [newTypeName, setNewTypeName] = useState('');
   const [addingTag, setAddingTag] = useState(false);
   const [newTag, setNewTag] = useState('');
+  const [commonOwners, setCommonOwners] = useState<string[]>(() => getCommonOwners());
+  const [personField, setPersonField] = useState<'owner' | 'coOwner' | null>(() => (getCommonOwners().length ? 'owner' : null));
+  const [addingOwner, setAddingOwner] = useState(false);
+  const [newOwner, setNewOwner] = useState('');
 
   const currentParentId = mode === 'edit' && initial ? initial.parentId : (parentId ?? null);
 
@@ -114,6 +126,51 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
     setAddingTag(false);
   };
 
+  /** 点击常用人名：负责人替换，协办人按逗号追加并去重。 */
+  const applyCommonOwner = (target: 'owner' | 'coOwner', name: string) => {
+    if (target === 'owner') {
+      set('owner', name);
+      return;
+    }
+    setForm(f => {
+      const names = f.coOwner.split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+      if (!names.includes(name)) names.push(name);
+      return { ...f, coOwner: names.join(',') };
+    });
+  };
+
+  const commitNewOwner = () => {
+    const name = newOwner.trim();
+    if (!name) return;
+    addCommonOwner(name);
+    setCommonOwners(getCommonOwners());
+    setNewOwner('');
+    setAddingOwner(false);
+  };
+
+  const removeOwner = (name: string) => {
+    removeCommonOwner(name);
+    setCommonOwners(getCommonOwners());
+  };
+
+  /** 常用人名标签行：跟随当前聚焦的负责人/协办人字段展示。 */
+  const personPicker = (target: 'owner' | 'coOwner') => {
+    if (personField !== target) return null;
+    return React.createElement(React.Fragment, null,
+      React.createElement('div', { style: { ...inlineRowStyle, marginTop: 8 } },
+        commonOwners.map(name => React.createElement('span', { key: name, className: 'tl-tag-chip' },
+          React.createElement('button', { type: 'button', className: 'tl-btn', style: chipStyle, onClick: () => applyCommonOwner(target, name) }, name),
+          React.createElement('button', { type: 'button', className: 'tl-tag-del', title: t('detail.deleteCommonOwner'), onClick: () => removeOwner(name) }, '×'))),
+        React.createElement('button', { type: 'button', className: 'tl-btn', style: chipStyle, onClick: () => setAddingOwner(v => !v) }, '＋ ' + t('detail.addCommonOwner')),
+      ),
+      addingOwner && React.createElement('div', { style: inlineRowStyle },
+        React.createElement('input', { className: 'tl-input', style: { flex: 1 }, placeholder: t('detail.commonOwnerName'), value: newOwner, autoFocus: true, onChange: e => setNewOwner(e.target.value), onKeyDown: e => { if (e.key === 'Enter') commitNewOwner(); } }),
+        React.createElement('button', { type: 'button', className: 'tl-btn tl-btn--primary', onClick: commitNewOwner }, t('common.confirm')),
+        React.createElement('button', { type: 'button', className: 'tl-btn', onClick: () => { setAddingOwner(false); setNewOwner(''); } }, t('common.cancel')),
+      ),
+    );
+  };
+
   /** 删除标签：同步移除所有任务上的该标签，并从可选标签中彻底移除。 */
   const removeTag = async (tag: string) => {
     if (!window.confirm(tr('detail.deleteTagConfirm', { tag }))) return;
@@ -150,6 +207,10 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
     : typeOptions;
   const selectedTags = splitTaskTags(form.taskTag);
   const tagList = [...new Set([...tagOptions, ...selectedTags])];
+  // 父节点工时只读，取全部后代叶子工时汇总值。
+  const parentWorkload = initial && existing.some(r => r.parentId === initial.id)
+    ? sumDescendantWorkload(initial.id, existing)
+    : null;
 
   return React.createElement(
     'div', { className: 'tl-drawer-overlay' },
@@ -187,13 +248,21 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
         )),
         field(t, 'taskId', () => React.createElement('input', { className: 'tl-input', value: form.taskId, onChange: e => set('taskId', e.target.value) })),
         field(t, 'name', () => React.createElement('input', { className: 'tl-input', value: form.name, maxLength: TASK_NAME_MAX_LENGTH, onChange: e => set('name', e.target.value) })),
-        field(t, 'owner', () => React.createElement('input', { className: 'tl-input', value: form.owner, onChange: e => set('owner', e.target.value) })),
-        field(t, 'coOwner', () => React.createElement('input', { className: 'tl-input', value: form.coOwner, onChange: e => set('coOwner', e.target.value) })),
+        field(t, 'owner', () => React.createElement(React.Fragment, null,
+          React.createElement('input', { className: 'tl-input', value: form.owner, onChange: e => set('owner', e.target.value), onFocus: () => setPersonField('owner') }),
+          personPicker('owner'),
+        )),
+        field(t, 'coOwner', () => React.createElement(React.Fragment, null,
+          React.createElement('input', { className: 'tl-input', value: form.coOwner, onChange: e => set('coOwner', e.target.value), onFocus: () => setPersonField('coOwner') }),
+          personPicker('coOwner'),
+        )),
         field(t, 'status', () => React.createElement('select', { className: 'tl-select', value: form.status, onChange: e => set('status', e.target.value as TaskStatus) },
           TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`))))),
         field(t, 'plannedDate', () => React.createElement('input', { className: 'tl-input', type: 'date', value: form.plannedDate ?? '', onChange: e => set('plannedDate', e.target.value || null) })),
         field(t, 'actualDate', () => React.createElement('input', { className: 'tl-input', type: 'date', value: form.actualDate ?? '', onChange: e => set('actualDate', e.target.value || null) })),
-        field(t, 'workload', () => React.createElement('input', { className: 'tl-input', type: 'number', step: '1', min: '0', value: form.workload ?? '', onChange: e => set('workload', e.target.value === '' ? null : Number(e.target.value)) })),
+        field(t, 'workload', () => parentWorkload !== null
+          ? React.createElement('input', { className: 'tl-input', value: parentWorkload, disabled: true, title: t('detail.parentWorkloadAuto') })
+          : React.createElement('input', { className: 'tl-input', type: 'number', step: '1', min: '0', value: form.workload ?? '', onChange: e => set('workload', e.target.value === '' ? null : Number(e.target.value)) })),
         field(t, 'progress', () => React.createElement('textarea', { className: 'tl-input', rows: 3, value: form.progress, onChange: e => set('progress', e.target.value) })),
         field(t, 'riskNext', () => React.createElement('textarea', { className: 'tl-input', rows: 3, value: form.riskNext, onChange: e => set('riskNext', e.target.value) })),
         field(t, 'deliverable', () => React.createElement('textarea', { className: 'tl-input', rows: 2, value: form.deliverable, onChange: e => set('deliverable', e.target.value) })),

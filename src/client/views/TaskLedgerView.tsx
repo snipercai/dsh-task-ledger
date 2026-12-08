@@ -278,7 +278,7 @@ export function TaskLedgerView(props: Props) {
     const value: unknown = field === 'workload' ? (raw === '' ? null : Number(raw))
       : isDate ? (raw === '' ? null : raw)
       : raw;
-    const next = { ...record, [field]: value } as TaskDerived;
+    const next = { ...record, workload: derived.find(r => r.id === id)?.workload ?? record.workload, [field]: value } as TaskDerived;
     const problems = validateTask(next, records, { forId: id });
     if (problems.length) {
       setNotice({ text: tr('validation.editReverted') + ': ' + problems.map(p => tr(p.messageKey, p.params)).join('; '), error: true });
@@ -396,6 +396,11 @@ export function TaskLedgerView(props: Props) {
               onChange: next => { if (next !== row.taskTag) patchCell(row.id, 'taskTag', next); },
             });
           }
+          if (colId === 'workload' && !row.isLeaf) {
+            // 父节点工时由子节点自动汇总，表格内只读展示。
+            const display = value === null || value === undefined ? '' : String(value);
+            return React.createElement('span', { className: 'tl-cell--bold', title: t('detail.parentWorkloadAuto') }, display || '\u00A0');
+          }
           if (!editable) {
             if (colId === 'isLeaf') {
               const label = row.isLeaf ? t('common.yes') : t('common.no');
@@ -478,7 +483,7 @@ export function TaskLedgerView(props: Props) {
     for (const id of activeSelected) {
       const r = records.find(x => x.id === id);
       if (!r) continue;
-      const issues = validateTask({ ...r, status }, records, { forId: id });
+      const issues = validateTask({ ...r, workload: derived.find(x => x.id === id)?.workload ?? r.workload, status }, records, { forId: id });
       if (issues.length) problems.push(...issues.map(p => tr(p.messageKey, p.params)));
       ids.push(id);
     }

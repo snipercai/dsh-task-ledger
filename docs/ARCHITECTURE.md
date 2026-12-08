@@ -85,12 +85,12 @@ flowchart TB
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
 | `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
-| `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签新增/删除） | → compute、options、db |
+| `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签与常用人名维护、父节点工时只读汇总） | → compute、options、db |
 | `views/TagSelect.tsx` | 任务标签多选控件（台账 / 待办提醒共用） | → types、i18n |
 | `views/ImportDialog.tsx` | 导入向导：字段映射、预览、错误提示 | → import |
 | `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
 | `db.ts` | Dexie 表结构、版本迁移、任务 ID 生成 | → types、compute |
-| `compute.ts` | 日期工具、延期判定、叶子判定、派生、校验、建议任务 ID | → types |
+| `compute.ts` | 日期工具、延期判定、叶子判定、派生（含父节点工时汇总）、校验、建议任务 ID | → types |
 | `filter.ts` | 筛选模型、按字段类型运算符、纯函数求值、条件 localStorage 持久化 | → types、compute |
 | `dashboard.ts` | 叶子任务统计与图表 option 构建 | → types |
 | `ai.ts` | 统计 JSON 与默认提示词生成 | → types |
@@ -103,7 +103,7 @@ flowchart TB
 | `import.ts` | CSV 解析、字段映射、两阶段导入 | → types、compute |
 | `export.ts` | CSV/JSON 序列化与浏览器下载 | → types |
 | `types.ts` | 持久化类型、状态/类型/标签预置、18 列定义 | 无 |
-| `options.ts` | 自定义任务类型/标签（含已删除标签标记）、任务类型排序（localStorage） | → types |
+| `options.ts` | 自定义任务类型/标签（含已删除标签标记）、常用人名、任务类型排序（localStorage） | → types |
 | `store.ts` | Zustand：列宽/显隐偏好（localStorage） | 无 |
 | `hooks.ts` | 实时查询与今日日期 Hook | → db、compute |
 | `i18n.ts` + `locales/` | 中英文词典、`t` 绑定、中文兜底 | 宿主 locale 服务 |
@@ -120,7 +120,7 @@ flowchart TB
 2. 客户端 bundle 执行 `apply(ctx)`：安装日志器 → 注册词典 → 注册槽位。
 3. 宿主将 `WorkbenchRoot` 渲染到 `main` 槽位，`PanelIcon` 渲染到侧栏。
 4. `useLiveQuery` 订阅 `db.tasks`，数据变化自动触发重新渲染。
-5. `deriveAll` 计算 `isLeaf` / `isDelayed` / `delayDays`，供各视图使用。
+5. `deriveAll` 计算 `isLeaf` / `isDelayed` / `delayDays`，并将父节点 `workload` 替换为全部后代叶子工时之和，供各视图使用。
 
 ### 筛选
 

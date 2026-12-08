@@ -58,21 +58,67 @@ export function isLeafOf(id: string, records: readonly TaskRecord[]): boolean {
   return !records.some(r => r.parentId === id);
 }
 
-/** 派生单条记录。 */
-export function deriveTask(record: TaskRecord, records: readonly TaskRecord[], today: string): TaskDerived {
-  const { isDelayed, delayDays } = computeDelay(record, today);
-  return { ...record, isLeaf: isLeafOf(record.id, records), isDelayed, delayDays };
+/** 构建 parentId → 直接子节点列表。 */
+function buildChildrenMap(records: readonly TaskRecord[]): Map<string, TaskRecord[]> {
+  const map = new Map<string, TaskRecord[]>();
+  for (const r of records) {
+    if (!r.parentId) continue;
+    const list = map.get(r.parentId);
+    if (list) list.push(r);
+    else map.set(r.parentId, [r]);
+  }
+  return map;
 }
 
-/** 派生全表（O(n) 叶子判定）。 */
+/** 递归汇总父节点工时（后代叶子之和），memo 缓存、visiting 防环。 */
+function rollupWorkload(
+  id: string,
+  children: Map<string, TaskRecord[]>,
+  memo: Map<string, number>,
+  visiting: Set<string>,
+): number {
+  const cached = memo.get(id);
+  if (cached !== undefined) return cached;
+  const kids = children.get(id);
+  if (!kids || visiting.has(id)) return 0;
+  visiting.add(id);
+  let total = 0;
+  for (const kid of kids) {
+    total += children.has(kid.id) ? rollupWorkload(kid.id, children, memo, visiting) : (kid.workload ?? 0);
+  }
+  visiting.delete(id);
+  memo.set(id, total);
+  return total;
+}
+
+/** 父节点汇总工时：全部后代叶子节点工时之和；无子节点返回 0。 */
+export function sumDescendantWorkload(id: string, records: readonly TaskRecord[]): number {
+  const children = buildChildrenMap(records);
+  if (!children.has(id)) return 0;
+  return rollupWorkload(id, children, new Map(), new Set());
+}
+
+/** 派生单条记录；父节点工时取后代汇总值。 */
+export function deriveTask(record: TaskRecord, records: readonly TaskRecord[], today: string): TaskDerived {
+  const { isDelayed, delayDays } = computeDelay(record, today);
+  const isLeaf = isLeafOf(record.id, records);
+  const workload = isLeaf ? record.workload : sumDescendantWorkload(record.id, records);
+  return { ...record, workload, isLeaf, isDelayed, delayDays };
+}
+
+/** 派生全表（O(n) 叶子判定；父节点工时按后代汇总）。 */
 export function deriveAll(records: readonly TaskRecord[], today: string): TaskDerived[] {
   const parentIds = new Set<string>();
   for (const r of records) {
     if (r.parentId) parentIds.add(r.parentId);
   }
+  const children = buildChildrenMap(records);
+  const memo = new Map<string, number>();
+  const visiting = new Set<string>();
   return records.map(r => {
     const { isDelayed, delayDays } = computeDelay(r, today);
-    return { ...r, isLeaf: !parentIds.has(r.id), isDelayed, delayDays };
+    const workload = parentIds.has(r.id) ? rollupWorkload(r.id, children, memo, visiting) : r.workload;
+    return { ...r, workload, isLeaf: !parentIds.has(r.id), isDelayed, delayDays };
   });
 }
 
@@ -194,7 +240,9 @@ export function validateTask(record: Partial<TaskRecord>, all: readonly TaskReco
       if (record.actualDate !== undefined && !record.actualDate) {
         issues.push({ id, field: 'actualDate', messageKey: 'validation.completedNeedsActual' });
       }
-      if (record.workload === undefined || record.workload === null || (typeof record.workload === 'number' && Number.isNaN(record.workload))) {
+      // 父节点工时由子节点自动汇总，不再要求记录自身工时。
+      const isParent = !!record.id && all.some(r => r.parentId === record.id);
+      if (!isParent && (record.workload === undefined || record.workload === null || (typeof record.workload === 'number' && Number.isNaN(record.workload)))) {
         issues.push({ id, field: 'workload', messageKey: 'validation.completedNeedsWorkload' });
       }
     }
