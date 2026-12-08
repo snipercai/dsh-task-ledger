@@ -1,9 +1,9 @@
 {
   "name": "dsh-task-ledger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Task ledger (任务台账) panel for DeepSeek Harness: 18-field tree, weekly update, dashboard and AI analysis.",
+  "description": "Task ledger (任务台账) panel for DeepSeek Harness: 18-field tree, weekly update, dashboard, AI analysis and in-panel chat assistant.",
   "exports": {
     ".": "./index.js",
     "./client": "./lib/client.js",
@@ -48,7 +48,9 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-workspace"
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-file-upload"
       ]
     }
   }

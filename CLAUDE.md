@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账、周更新、看板与 AI 分析。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
+`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账（含高级筛选）、周更新、看板、AI 分析与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
 
 ## 技术栈
 
@@ -12,6 +12,7 @@
 - DSH 插件体系：cordis 上下文、`ctx.slots.inject/register`、`window.__ModuleLoader__.load`
 - Dexie 4（IndexedDB）、Zustand 5（列宽/显隐偏好，localStorage）
 - TanStack Table / Virtual、ECharts 5、xlsx 0.18
+- 对话助手复用宿主 DSH 会话（`ctx.sessions`），不直连模型服务
 - 包管理 pnpm；构建 `node build.mjs`
 
 ## 常用命令
@@ -29,9 +30,11 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 - `cordis.patch.yml`：插件注入清单
 - `src/client/`：客户端全部源码
   - `index.ts`：注册侧栏与主面板槽位
-  - `views/`：台账 / 周更新 / 看板 / AI 分析 / 详情抽屉 / 导入弹窗
+  - `views/`：台账 / 周更新 / 看板 / AI 分析 / 底部对话助手 / 详情抽屉 / 导入弹窗 / 筛选面板
+  - `chat/`：动作协议解析、全量摘要与相关明细、会话增量、提示词、确认后的单事务执行
   - `db.ts`：Dexie 表结构与版本迁移
   - `compute.ts` / `dashboard.ts` / `ai.ts`：派生字段、统计、提示词
+  - `filter.ts`：高级筛选模型、按字段类型运算符、纯函数求值与 localStorage 持久化
   - `import.ts` / `export.ts`：CSV/JSON/Excel 两阶段导入与导出
   - `i18n.ts` + `locales/`：中英文词典
 - `locale/`：插件市场展示元数据（zh/en）
@@ -43,16 +46,20 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 1. **槽位注册**：侧栏 `sidebar.panellist` 与主面板 `main` 均通过 `ctx.slots.inject()` 注册，`label` 必须是 thunk。
 2. **构建形态**：客户端必须是单 chunk，以 `window.__ModuleLoader__.load({ id, factory })` 包装；`react`、`react-dom`、`cordis`、`@deepseek-ai/*` 为外部模块，不得打包进产物。
 3. **i18n**：组件内禁止写中英文字面量；状态枚举在存储中始终为中文数据值，展示统一走 `t()`；locale 服务缺失时中文兜底。
-4. **数据派生**：`isLeaf` / `isDelayed` / `delayDays` 运行时计算，不持久化；延期判定必须显式传入 `today`，不在函数内部取当前时间。
+4. **数据派生**：`isLeaf` / `isDelayed` / `delayDays` 运行时计算，不持久化；延期判定必须显式传入 `today`，不在函数内部取当前时间；筛选中的相对日期同样显式传入 `today`。
 5. **Dexie 迁移**：已发布的 `version(N)` 块不可修改，只允许追加 `version(N+1)`。
-6. **统计口径**：看板只统计叶子任务；导出的范围是当前筛选命中集合。
+6. **统计口径**：看板只统计叶子任务；导出范围是最终筛选命中集合（快速搜索 ∩ 高级筛选）。
 7. **样式**：只使用 `--dsw-alias-*` 语义 token，禁止硬编码十六进制颜色，保证深浅色主题自动切换。
 8. **无后端**：不引入服务端依赖，所有数据留在浏览器。
+9. **对话写操作**：模型只输出 `ledger-actions` 动作块；必须经客户端解析、校验和用户确认后，在单个 Dexie 事务中执行，禁止自动落库。
+10. **对话上下文**：每轮发送全量统计摘要 + 相关/变化任务明细，禁止再发送全量明细；按 `sessionId` 缓存已发送快照，同一会话后续只发增量，新建对话、会话失效或发送失败时清理缓存。
+11. **排序**：台账树按「任务类型顺序 → 任务ID 自然升序」展示；类型顺序默认见 `options.ts` 的 `DEFAULT_TASK_TYPE_ORDER`，可通过工具栏「类型排序」调整，按类型编码持久化到 localStorage，新类型追加到末尾。
 
 ## 高风险区域
 
 - `src/client/db.ts` 的 Dexie 迁移：改错会造成用户本地数据不可恢复。必须新增版本并编写升级逻辑，禁止修改旧版本块。
 - `src/client/import.ts` 的两阶段导入：阶段一纯内存校验，阶段二事务写入。禁止绕过校验直接写库。
+- `src/client/chat/actions.ts` 的动作执行：必须在整批校验通过后于单个 Dexie 事务中写入，禁止绕过用户确认或拆分事务。
 - `src/client/index.ts` 的槽位注册与 `build.mjs` 的 external 列表：改错会导致宿主白屏或 React 双实例。
 
 ## 规则引用
