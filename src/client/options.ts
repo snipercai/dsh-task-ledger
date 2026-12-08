@@ -11,6 +11,7 @@ const TYPES_KEY = 'dsh-task-ledger:custom-task-types';
 const TAGS_KEY = 'dsh-task-ledger:custom-task-tags';
 const DELETED_TAGS_KEY = 'dsh-task-ledger:deleted-task-tags';
 const TYPE_ORDER_KEY = 'dsh-task-ledger:task-type-order';
+const COMMON_OWNERS_KEY = 'dsh-task-ledger:common-owners';
 
 function readJSON<T>(key: string, fallback: T): T {
   try {
@@ -96,6 +97,28 @@ export function removeCustomTaskTag(tag: string): void {
   const deleted = getDeletedTaskTags().filter(x => x !== t);
   deleted.push(t);
   writeJSON(DELETED_TAGS_KEY, deleted);
+}
+
+/** 常用人名：用户手动维护的负责人/协办人快捷输入候选。 */
+export function getCommonOwners(): string[] {
+  const raw = readJSON<unknown>(COMMON_OWNERS_KEY, []);
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && !!x.trim()) : [];
+}
+
+/** 新增常用人名（去重，新加入的排在末尾）。 */
+export function addCommonOwner(name: string): void {
+  const n = name.trim();
+  if (!n) return;
+  const list = getCommonOwners().filter(x => x !== n);
+  list.push(n);
+  writeJSON(COMMON_OWNERS_KEY, list);
+}
+
+/** 删除常用人名（仅移出候选列表，不改动已有任务）。 */
+export function removeCommonOwner(name: string): void {
+  const n = name.trim();
+  if (!n) return;
+  writeJSON(COMMON_OWNERS_KEY, getCommonOwners().filter(x => x !== n));
 }
 
 /** 任务类型默认展示顺序（按类型名称；匹配不到的类型以选项本身顺序追加）。 */
