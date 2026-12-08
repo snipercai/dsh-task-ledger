@@ -4,6 +4,7 @@ import { nextTaskId } from '../db';
 import { tr, type Translate } from '../i18n';
 import { addCustomTaskTag, addCustomTaskType, allTaskTags, allTaskTypes } from '../options';
 import {
+  DEFAULT_OWNER,
   joinTaskTags,
   splitTaskTags,
   taskTypeCode,
@@ -35,7 +36,7 @@ function emptyForm(parentId: string | null, existing: readonly TaskRecord[], now
     taskType,
     taskId: suggestTaskId(taskType, parentId, existing),
     name: '',
-    owner: '',
+    owner: DEFAULT_OWNER,
     coOwner: '',
     status: '待启动',
     plannedDate: null,
