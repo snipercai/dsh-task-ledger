@@ -136,7 +136,7 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
   const tagList = [...new Set([...tagOptions, ...selectedTags])];
 
   return React.createElement(
-    'div', { className: 'tl-drawer-overlay', onClick: e => { if (e.target === e.currentTarget) onClose(); } },
+    'div', { className: 'tl-drawer-overlay' },
     React.createElement('div', { className: 'tl-drawer' },
       React.createElement('div', { className: 'tl-drawer-head' },
         React.createElement('div', { className: 'tl-grow', style: { fontWeight: 600 } },
