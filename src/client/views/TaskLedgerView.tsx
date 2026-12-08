@@ -14,6 +14,7 @@ import { exportCsv, exportJson } from '../export';
 import { FilterPanel } from './FilterPanel';
 import { ImportDialog } from './ImportDialog';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
+import { TagSelect } from './TagSelect';
 
 const ROW_HEIGHT = 40;
 const columnHelper = createColumnHelper<TaskDerived>();
@@ -287,7 +288,7 @@ export function TaskLedgerView(props: Props) {
   };
 
   const columns = useMemo(() => {
-    const editableStatus: ColumnId[] = ['taskType', 'taskId', 'name', 'owner', 'coOwner', 'status', 'plannedDate', 'actualDate', 'workload', 'progress', 'riskNext', 'deliverable', 'taskTag', 'lastUpdated'];
+    const editableStatus: ColumnId[] = ['taskType', 'taskId', 'name', 'owner', 'coOwner', 'status', 'plannedDate', 'actualDate', 'workload', 'progress', 'riskNext', 'deliverable', 'lastUpdated'];
     const defs: any[] = [];
 
     defs.push(columnHelper.display({
@@ -388,6 +389,13 @@ export function TaskLedgerView(props: Props) {
               }, '✎'),
             );
           }
+          if (colId === 'taskTag') {
+            return React.createElement(TagSelect, {
+              value: row.taskTag ?? '',
+              options: tagOptions,
+              onChange: next => { if (next !== row.taskTag) patchCell(row.id, 'taskTag', next); },
+            });
+          }
           if (!editable) {
             if (colId === 'isLeaf') {
               const label = row.isLeaf ? t('common.yes') : t('common.no');
@@ -421,7 +429,7 @@ export function TaskLedgerView(props: Props) {
       }));
     }
     return defs;
-  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, headerMinSize]);
+  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, tagOptions, headerMinSize]);
 
   const table = useReactTable({
     data: roots,

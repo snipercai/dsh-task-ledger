@@ -259,7 +259,7 @@ const FIELD_ALIASES: Record<FieldKey, string[]> = {
   actualDate: ['actualdate', 'actual', '实际完成', '实际日期', '实际完成日期', '实际', '完成日期'],
   workload: ['workload', '工作量', '工作量小时', '小时', '工时'],
   progress: ['progress', '进展', '进度'],
-  riskNext: ['risknext', 'risk', '风险', '下一步', '风险下一步', '风险与下一步'],
+  riskNext: ['risknext', 'risk', '风险', '下一步', '风险下一步', '风险与下一步', '备注', 'remark', 'remarks', 'note', 'notes'],
   deliverable: ['deliverable', '交付物', '产出', '成果'],
   taskTag: ['tasktag', 'task tag', '任务标签', '标签', 'tag', '分类', '主标签', 'maintag', 'main tag'],
   lastUpdated: ['lastupdated', '最后更新', '最后更新时间', '最近更新', '最近更新时间'],
