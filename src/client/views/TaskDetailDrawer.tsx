@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { nameTooLong, suggestTaskId, TASK_NAME_MAX_LENGTH, validateTask } from '../compute';
-import { nextTaskId } from '../db';
+import { db, nextTaskId } from '../db';
 import { tr, type Translate } from '../i18n';
-import { addCustomTaskTag, addCustomTaskType, allTaskTags, allTaskTypes } from '../options';
+import { addCustomTaskTag, addCustomTaskType, allTaskTags, allTaskTypes, removeCustomTaskTag } from '../options';
 import {
   DEFAULT_OWNER,
   joinTaskTags,
@@ -114,6 +114,22 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
     setAddingTag(false);
   };
 
+  /** 删除标签：同步移除所有任务上的该标签，并从可选标签中彻底移除。 */
+  const removeTag = async (tag: string) => {
+    if (!window.confirm(tr('detail.deleteTagConfirm', { tag }))) return;
+    await db.transaction('rw', db.tasks, async () => {
+      const all = await db.tasks.toArray();
+      for (const r of all) {
+        const tags = splitTaskTags(r.taskTag);
+        if (!tags.includes(tag)) continue;
+        await db.tasks.update(r.id, { taskTag: joinTaskTags(tags.filter(x => x !== tag)) });
+      }
+    });
+    removeCustomTaskTag(tag);
+    setForm(f => ({ ...f, taskTag: joinTaskTags(splitTaskTags(f.taskTag).filter(x => x !== tag)) }));
+    setTagOptions(allTaskTags(await db.tasks.toArray()));
+  };
+
   const save = async () => {
     const problems = validateTask(form, existing, { forId: initial?.id });
     const messages = problems.map(p => tr(p.messageKey, p.params));
@@ -183,13 +199,17 @@ export function TaskDetailDrawer(props: TaskDetailDrawerProps) {
         field(t, 'deliverable', () => React.createElement('textarea', { className: 'tl-input', rows: 2, value: form.deliverable, onChange: e => set('deliverable', e.target.value) })),
         field(t, 'taskTag', () => React.createElement(React.Fragment, null,
           React.createElement('div', { style: { ...inlineRowStyle, marginTop: 0 } },
-            tagList.map(tag => React.createElement('button', {
-              key: tag,
-              type: 'button',
-              className: 'tl-btn' + (selectedTags.includes(tag) ? ' tl-btn--primary' : ''),
-              style: chipStyle,
-              onClick: () => toggleTag(tag),
-            }, tag)),
+            tagList.map(tag => React.createElement('span', { key: tag, className: 'tl-tag-chip' },
+              React.createElement('button', {
+                type: 'button',
+                className: 'tl-btn' + (selectedTags.includes(tag) ? ' tl-btn--primary' : ''),
+                style: chipStyle,
+                onClick: () => toggleTag(tag),
+              }, tag),
+              React.createElement('button', {
+                type: 'button', className: 'tl-tag-del', title: t('detail.deleteTag'),
+                onClick: () => void removeTag(tag),
+              }, '×'))),
             React.createElement('button', { type: 'button', className: 'tl-btn', style: chipStyle, onClick: () => setAddingTag(v => !v) }, '＋ ' + t('detail.addTag')),
           ),
           addingTag && React.createElement('div', { style: inlineRowStyle },

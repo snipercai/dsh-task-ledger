@@ -85,7 +85,8 @@ flowchart TB
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
 | `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
-| `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉 | → compute、options |
+| `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签新增/删除） | → compute、options、db |
+| `views/TagSelect.tsx` | 任务标签多选控件（台账 / 待办提醒共用） | → types、i18n |
 | `views/ImportDialog.tsx` | 导入向导：字段映射、预览、错误提示 | → import |
 | `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
 | `db.ts` | Dexie 表结构、版本迁移、任务 ID 生成 | → types、compute |
@@ -102,7 +103,7 @@ flowchart TB
 | `import.ts` | CSV 解析、字段映射、两阶段导入 | → types、compute |
 | `export.ts` | CSV/JSON 序列化与浏览器下载 | → types |
 | `types.ts` | 持久化类型、状态/类型/标签预置、18 列定义 | 无 |
-| `options.ts` | 自定义任务类型/标签、任务类型排序（localStorage） | → types |
+| `options.ts` | 自定义任务类型/标签（含已删除标签标记）、任务类型排序（localStorage） | → types |
 | `store.ts` | Zustand：列宽/显隐偏好（localStorage） | 无 |
 | `hooks.ts` | 实时查询与今日日期 Hook | → db、compute |
 | `i18n.ts` + `locales/` | 中英文词典、`t` 绑定、中文兜底 | 宿主 locale 服务 |
@@ -140,6 +141,12 @@ flowchart TB
 2. `validateTask` 做字段校验（必填、枚举、任务 ID 格式、上级是否存在等）。
 3. 校验通过后写入 Dexie；失败则展示错误，不落库。
 4. Dexie 变更经 live query 回流到所有视图。
+
+### 任务标签
+
+1. `options.ts` 汇总预置标签、自定义标签与历史任务中出现过的标签，并排除 `dsh-task-ledger:deleted-task-tags` 中记录的已删除项。
+2. 台账与待办提醒的标签单元格使用 `views/TagSelect.tsx` 多选控件，勾选结果以英文逗号拼接写回 `taskTag`。
+3. 新增/编辑抽屉可新增标签，也可删除标签；删除时二次确认，在单个 Dexie 事务中移除所有任务上的该标签，并将标签写入已删除列表，避免预置或历史标签再次出现。
 
 ### 导入
 
