@@ -3,20 +3,21 @@ import { db } from '../db';
 import { deriveAll, parseDate, validateTask } from '../compute';
 import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
-import { allTaskTypes, getTaskTypeOrder, orderTaskTypes } from '../options';
+import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes } from '../options';
 import { useTablePrefs } from '../store';
 import { taskTypeCode, taskTypeLabel, TASK_STATUSES, type TaskDerived, type TaskStatus } from '../types';
+import { TagSelect } from './TagSelect';
 
 interface Props { t: Translate }
 
-type DirtyPatch = Partial<Pick<TaskDerived, 'status' | 'actualDate' | 'workload' | 'progress' | 'riskNext' | 'deliverable' | 'taskTag'>>;
+type DirtyPatch = Partial<Pick<TaskDerived, 'status' | 'plannedDate' | 'actualDate' | 'workload' | 'progress' | 'riskNext' | 'deliverable' | 'taskTag'>>;
 type WritePatch = DirtyPatch & { lastUpdated: string };
 
 const UNFINISHED: TaskStatus[] = ['进行中', '待启动', '暂停'];
 
 /** 列顺序与任务台账 COLUMN_IDS 保持一致。 */
 const COLUMNS = [
-  'parentId', 'taskType', 'name', 'owner', 'status', 'plannedDate', 'actualDate',
+  'parentId', 'taskType', 'taskId', 'name', 'owner', 'status', 'plannedDate', 'actualDate',
   'delayDays', 'workload', 'progress', 'riskNext', 'deliverable', 'taskTag', 'lastUpdated',
 ] as const;
 
@@ -25,6 +26,7 @@ type ReminderColumnId = (typeof COLUMNS)[number];
 const DEFAULT_WIDTHS: Record<ReminderColumnId, number> = {
   parentId: 160,
   taskType: 100,
+  taskId: 100,
   name: 220,
   owner: 90,
   status: 110,
@@ -72,6 +74,7 @@ export function ReminderView(props: Props) {
 
   // 与任务台账一致：任务类型顺序 → 任务ID 自然升序。
   const typeOptions = useMemo(() => orderTaskTypes(allTaskTypes(records), getTaskTypeOrder()), [records]);
+  const tagOptions = useMemo(() => allTaskTags(records), [records]);
   const typeRank = useMemo(() => {
     const rank = new Map<string, number>();
     typeOptions.forEach((option, index) => rank.set(option.code, index));
@@ -206,6 +209,8 @@ export function ReminderView(props: Props) {
       }
       case 'taskType':
         return React.createElement('td', { className: 'tl-td' }, taskTypeLabel(r.taskType, typeOptions));
+      case 'taskId':
+        return React.createElement('td', { className: 'tl-td' }, r.taskId);
       case 'name':
         return React.createElement('td', { className: 'tl-td', title: r.name }, r.name);
       case 'owner':
@@ -215,7 +220,8 @@ export function ReminderView(props: Props) {
           React.createElement('select', { className: 'tl-select', style: fieldStyle, value: String('status' in d ? d.status : r.status), onChange: e => setField(r.id, 'status', e.target.value as TaskStatus) },
             TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`)))));
       case 'plannedDate':
-        return React.createElement('td', { className: 'tl-td' }, r.plannedDate ?? '');
+        return React.createElement('td', { className: 'tl-td' },
+          React.createElement('input', { className: 'tl-input', style: fieldStyle, type: 'date', value: String(('plannedDate' in d ? d.plannedDate : r.plannedDate) ?? ''), onChange: e => setField(r.id, 'plannedDate', e.target.value || null) }));
       case 'actualDate':
         return React.createElement('td', { className: 'tl-td' },
           React.createElement('input', { className: 'tl-input', style: fieldStyle, type: 'date', value: String(('actualDate' in d ? d.actualDate : r.actualDate) ?? ''), onChange: e => setField(r.id, 'actualDate', e.target.value || null) }));
@@ -239,7 +245,11 @@ export function ReminderView(props: Props) {
           React.createElement('input', { className: 'tl-input', style: fieldStyle, value: String(('deliverable' in d ? d.deliverable : r.deliverable) ?? ''), onChange: e => setField(r.id, 'deliverable', e.target.value) }));
       case 'taskTag':
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('input', { className: 'tl-input', style: fieldStyle, value: String(('taskTag' in d ? d.taskTag : r.taskTag) ?? ''), onChange: e => setField(r.id, 'taskTag', e.target.value) }));
+          React.createElement(TagSelect, {
+            value: String(('taskTag' in d ? d.taskTag : r.taskTag) ?? ''),
+            options: tagOptions,
+            onChange: next => setField(r.id, 'taskTag', next),
+          }));
       case 'lastUpdated':
         return React.createElement('td', { className: 'tl-td' }, r.lastUpdated ?? '');
       default:

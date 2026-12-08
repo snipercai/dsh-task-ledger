@@ -58,6 +58,19 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-cell-edit { display: flex; align-items: center; width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; box-sizing: border-box; height: 100%; min-width: 0; overflow: hidden; cursor: text; }
 .tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0; }
 .tl-cell-input { width: 100%; min-width: 60px; padding: 3px 4px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px; }
+.tl-tag-select { display: block; width: 100%; min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tl-tag-menu {
+  position: fixed; z-index: 80; max-height: 240px; overflow: auto; padding: 4px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--dsw-alias-bg-overlay) 35%, transparent);
+}
+.tl-tag-menu-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; font-size: 12px; color: var(--dsw-alias-label-primary); cursor: pointer; }
+.tl-tag-menu-item:hover { background: var(--dsw-alias-bg-layer-2); }
+.tl-tag-menu-empty { padding: 4px 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.tl-tag-chip { display: inline-flex; align-items: center; gap: 2px; }
+.tl-tag-del { padding: 0 4px; border: none; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 12px; cursor: pointer; }
+.tl-tag-del:hover { color: var(--dsw-alias-state-error-primary); }
 .tl-empty { padding: 40px; text-align: center; color: var(--dsw-alias-label-secondary); }
 .tl-drawer-overlay { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 40%, transparent); display: flex; justify-content: flex-end; padding: 48px 12px 12px; box-sizing: border-box; }
 .tl-drawer { width: 420px; max-width: 100%; height: 100%; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px color-mix(in srgb, var(--dsw-alias-bg-overlay) 40%, transparent); }

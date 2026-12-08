@@ -9,6 +9,7 @@ import {
 
 const TYPES_KEY = 'dsh-task-ledger:custom-task-types';
 const TAGS_KEY = 'dsh-task-ledger:custom-task-tags';
+const DELETED_TAGS_KEY = 'dsh-task-ledger:deleted-task-tags';
 const TYPE_ORDER_KEY = 'dsh-task-ledger:task-type-order';
 
 function readJSON<T>(key: string, fallback: T): T {
@@ -62,21 +63,39 @@ export function getCustomTaskTags(): string[] {
   return readJSON<string[]>(TAGS_KEY, []);
 }
 
-/** 全部可选任务标签：预置 ∪ 自定义 ∪ 历史记录中出现过的标签。 */
+/** 已删除的任务标签（含预置标签），用于从选项中彻底移除。 */
+function getDeletedTaskTags(): string[] {
+  return readJSON<string[]>(DELETED_TAGS_KEY, []);
+}
+
+/** 全部可选任务标签：预置 ∪ 自定义 ∪ 历史记录中出现过的标签，排除已删除项。 */
 export function allTaskTags(records: readonly TaskRecord[] = []): string[] {
-  const set = new Set<string>(TASK_TAG_PRESETS);
-  for (const tg of getCustomTaskTags()) if (tg) set.add(tg);
-  for (const r of records) for (const tg of splitTaskTags(r.taskTag)) set.add(tg);
+  const deleted = new Set(getDeletedTaskTags());
+  const set = new Set<string>();
+  for (const tg of TASK_TAG_PRESETS) if (!deleted.has(tg)) set.add(tg);
+  for (const tg of getCustomTaskTags()) if (tg && !deleted.has(tg)) set.add(tg);
+  for (const r of records) for (const tg of splitTaskTags(r.taskTag)) if (!deleted.has(tg)) set.add(tg);
   return [...set];
 }
 
-/** 新增自定义任务标签（去重）。 */
+/** 新增自定义任务标签（去重；同名标签会从已删除列表恢复）。 */
 export function addCustomTaskTag(tag: string): void {
   const t = tag.trim();
   if (!t) return;
   const list = getCustomTaskTags().filter(x => x !== t);
   list.push(t);
   writeJSON(TAGS_KEY, list);
+  writeJSON(DELETED_TAGS_KEY, getDeletedTaskTags().filter(x => x !== t));
+}
+
+/** 删除任务标签：从自定义列表移除并记录为已删除，避免预置/历史标签再次出现。 */
+export function removeCustomTaskTag(tag: string): void {
+  const t = tag.trim();
+  if (!t) return;
+  writeJSON(TAGS_KEY, getCustomTaskTags().filter(x => x !== t));
+  const deleted = getDeletedTaskTags().filter(x => x !== t);
+  deleted.push(t);
+  writeJSON(DELETED_TAGS_KEY, deleted);
 }
 
 /** 任务类型默认展示顺序（按类型名称；匹配不到的类型以选项本身顺序追加）。 */
