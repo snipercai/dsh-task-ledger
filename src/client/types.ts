@@ -27,6 +27,9 @@ export const TASK_TYPE_PRESETS: readonly TaskTypeOption[] = [
 /** 任务标签预置项（多选项，可新增）。 */
 export const TASK_TAG_PRESETS: readonly string[] = ['OKR任务', '领导交办'];
 
+/** 新增任务时负责人默认值（表单中可修改）。 */
+export const DEFAULT_OWNER = '蔡志强';
+
 /** 任务类型编码是否合法：1-4 位大写字母。 */
 export function isValidTaskTypeCode(value: string | null | undefined): boolean {
   return /^[A-Z]{1,4}$/.test((value ?? '').trim());

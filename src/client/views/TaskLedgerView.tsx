@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { createColumnHelper, flexRender, getCoreRowModel, getExpandedRowModel, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { db } from '../db';
@@ -7,9 +7,9 @@ import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
 import { downloadLog, log } from '../logger';
 import { useTablePrefs } from '../store';
-import { allTaskTags, allTaskTypes } from '../options';
+import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes, saveTaskTypeOrder } from '../options';
 import { countValidConditions, evaluateFilter, loadFilter, saveFilter, type FilterGroup } from '../filter';
-import { COLUMN_IDS, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord, type TaskStatus } from '../types';
+import { COLUMN_IDS, taskTypeCode, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord, type TaskStatus } from '../types';
 import { exportCsv, exportJson } from '../export';
 import { FilterPanel } from './FilterPanel';
 import { ImportDialog } from './ImportDialog';
@@ -128,17 +128,45 @@ export function TaskLedgerView(props: Props) {
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [drawer, setDrawer] = useState<{ mode: 'create' | 'edit'; parentId?: string | null; presetTaskType?: string | null; initial?: TaskDerived | null } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [showColumns, setShowColumns] = useState(false);
+  const [showTypeOrder, setShowTypeOrder] = useState(false);
+  const [typeOrder, setTypeOrder] = useState<string[]>(() => getTaskTypeOrder());
   const [importOpen, setImportOpen] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [filter, setFilter] = useState<FilterGroup>(() => loadFilter());
   const updateFilter = (next: FilterGroup) => { setFilter(next); saveFilter(next); };
   const validFilterCount = useMemo(() => countValidConditions(filter), [filter]);
   const tagOptions = useMemo(() => allTaskTags(records), [records]);
+
+  // 任务类型排序：用户自定义顺序 → 默认名称顺序 → 其余。
+  const orderedTypes = useMemo(() => orderTaskTypes(taskTypeOptions, typeOrder), [taskTypeOptions, typeOrder]);
+  const typeRank = useMemo(() => {
+    const rank = new Map<string, number>();
+    orderedTypes.forEach((option, index) => rank.set(option.code, index));
+    return rank;
+  }, [orderedTypes]);
+  const compareTasks = useCallback((a: TaskDerived, b: TaskDerived) => {
+    const ra = typeRank.get(taskTypeCode(a.taskType)) ?? Number.MAX_SAFE_INTEGER;
+    const rb = typeRank.get(taskTypeCode(b.taskType)) ?? Number.MAX_SAFE_INTEGER;
+    if (ra !== rb) return ra - rb;
+    return (a.taskId || '').localeCompare(b.taskId || '', undefined, { numeric: true });
+  }, [typeRank]);
+  const moveType = (code: string, delta: number) => {
+    const list = orderedTypes.map(option => option.code);
+    const at = list.indexOf(code);
+    const to = at + delta;
+    if (at < 0 || to < 0 || to >= list.length) return;
+    [list[at], list[to]] = [list[to], list[at]];
+    saveTaskTypeOrder(list);
+    setTypeOrder(list);
+  };
+  const resetTypeOrder = () => {
+    saveTaskTypeOrder([]);
+    setTypeOrder([]);
+  };
 
   const columnSizing = useTablePrefs(s => s.columnSizing);
   const columnVisibility = useTablePrefs(s => s.columnVisibility);
@@ -153,28 +181,26 @@ export function TaskLedgerView(props: Props) {
       list.push(r);
       m.set(r.parentId, list);
     }
+    for (const list of m.values()) list.sort(compareTasks);
     return m;
-  }, [derived]);
+  }, [derived, compareTasks]);
 
   const quickHitSet = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const active = q.length > 0 || statusFilter !== 'all';
-    if (!active) return null;
+    if (q.length === 0) return null;
     const hits = new Set<string>();
     for (const r of derived) {
-      const okStatus = statusFilter === 'all' || r.status === statusFilter;
-      const okText = q.length === 0
-        || (r.name ?? '').toLowerCase().includes(q)
+      const okText = (r.name ?? '').toLowerCase().includes(q)
         || (r.owner ?? '').toLowerCase().includes(q)
         || (r.coOwner ?? '').toLowerCase().includes(q)
         || (r.id ?? '').toLowerCase().includes(q)
         || (r.taskId ?? '').toLowerCase().includes(q)
         || (r.taskType ?? '').toLowerCase().includes(q)
         || (r.taskTag ?? '').toLowerCase().includes(q);
-      if (okStatus && okText) hits.add(r.id);
+      if (okText) hits.add(r.id);
     }
     return hits;
-  }, [derived, search, statusFilter]);
+  }, [derived, search]);
 
   const filterHits = useMemo(
     () => evaluateFilter(derived, filter, today),
@@ -218,8 +244,8 @@ export function TaskLedgerView(props: Props) {
       if (!r.parentId) return true;
       if (!idSet.has(r.parentId)) return true; // 悬空上级：作为根渲染并标红
       return visibleIds ? !visibleIds.has(r.parentId) : false;
-    });
-  }, [derived, visibleIds, idSet]);
+    }).sort(compareTasks);
+  }, [derived, visibleIds, idSet, compareTasks]);
 
   const filteredChildren = useMemo(() => {
     if (!visibleIds) return childrenMap;
@@ -495,9 +521,6 @@ export function TaskLedgerView(props: Props) {
   return React.createElement('div', { className: 'tl-root' },
     React.createElement('div', { className: 'tl-toolbar' },
       React.createElement('input', { className: 'tl-input', placeholder: t('filter.placeholder'), value: search, onChange: e => setSearch(e.target.value), style: { width: 220 } }),
-      React.createElement('select', { className: 'tl-select', value: statusFilter, onChange: e => setStatusFilter(e.target.value) },
-        React.createElement('option', { value: 'all' }, t('filter.all')),
-        TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`)))),
       React.createElement('button', {
         className: 'tl-btn' + (showFilter ? ' tl-btn--active' : ''),
         onClick: () => setShowFilter(v => !v),
@@ -506,6 +529,10 @@ export function TaskLedgerView(props: Props) {
       React.createElement('button', { className: 'tl-btn', onClick: () => { const all: Record<string, boolean> = {}; records.forEach(r => { if (childrenMap.has(r.id)) all[r.id] = true; }); setExpanded(all); } }, t('actions.expandAll')),
       React.createElement('div', { className: 'tl-grow' }),
       React.createElement('button', { className: 'tl-btn', onClick: () => setShowColumns(v => !v) }, t('actions.columns')),
+      React.createElement('button', {
+        className: 'tl-btn' + (showTypeOrder ? ' tl-btn--active' : ''),
+        onClick: () => setShowTypeOrder(v => !v),
+      }, t('actions.typeOrder')),
       React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: () => doBatchStatus('进行中') }, t('status.进行中')),
       React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: () => doBatchStatus('已完成') }, t('status.已完成')),
       React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: doDelete }, t('actions.delete')),
@@ -531,6 +558,14 @@ export function TaskLedgerView(props: Props) {
         table.getAllLeafColumns().filter(c => c.id !== '__select').map(col => React.createElement('label', { key: col.id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
           React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: col.getIsVisible(), onChange: col.getToggleVisibilityHandler() }),
           t(`columns.${col.id}`))))),
+    showTypeOrder && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+      React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, fontSize: 12, opacity: 0.75 } },
+        React.createElement('span', { className: 'tl-grow' }, t('typeOrder.hint')),
+        React.createElement('button', { className: 'tl-btn', style: { padding: '0 8px', fontSize: 12 }, onClick: resetTypeOrder }, t('typeOrder.reset'))),
+      orderedTypes.map((option, index) => React.createElement('div', { key: option.code, style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 0', fontSize: 12 } },
+        React.createElement('span', { style: { flex: 1 } }, option.name === option.code ? option.code : `${option.name}（${option.code}）`),
+        React.createElement('button', { className: 'tl-btn', disabled: index === 0, title: t('typeOrder.moveUp'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, -1) }, '↑'),
+        React.createElement('button', { className: 'tl-btn', disabled: index === orderedTypes.length - 1, title: t('typeOrder.moveDown'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, 1) }, '↓')))),
     React.createElement('div', { className: 'tl-table-wrap', ref: parentRef },
       React.createElement('div', { style: { height: totalSize, position: 'relative', minWidth: '100%' } },
         React.createElement('table', { className: 'tl-table', style: { width: tableWidth } },
