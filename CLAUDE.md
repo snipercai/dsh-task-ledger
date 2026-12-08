@@ -46,7 +46,7 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 1. **槽位注册**：侧栏 `sidebar.panellist` 与主面板 `main` 均通过 `ctx.slots.inject()` 注册，`label` 必须是 thunk。
 2. **构建形态**：客户端必须是单 chunk，以 `window.__ModuleLoader__.load({ id, factory })` 包装；`react`、`react-dom`、`cordis`、`@deepseek-ai/*` 为外部模块，不得打包进产物。
 3. **i18n**：组件内禁止写中英文字面量；状态枚举在存储中始终为中文数据值，展示统一走 `t()`；locale 服务缺失时中文兜底。
-4. **数据派生**：`isLeaf` / `isDelayed` / `delayDays` 运行时计算，不持久化；延期判定必须显式传入 `today`，不在函数内部取当前时间；筛选中的相对日期同样显式传入 `today`。
+4. **数据派生**：`isLeaf` / `isDelayed` / `delayDays` 运行时计算，不持久化；父节点 `workload` 在派生层汇总为全部后代叶子工时之和，也不写库；延期判定必须显式传入 `today`，不在函数内部取当前时间；筛选中的相对日期同样显式传入 `today`。
 5. **Dexie 迁移**：已发布的 `version(N)` 块不可修改，只允许追加 `version(N+1)`。
 6. **统计口径**：看板只统计叶子任务；导出范围是最终筛选命中集合（快速搜索 ∩ 高级筛选）。
 7. **样式**：只使用 `--dsw-alias-*` 语义 token，禁止硬编码十六进制颜色，保证深浅色主题自动切换。
@@ -55,6 +55,7 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 10. **对话上下文**：每轮发送全量统计摘要 + 相关/变化任务明细，禁止再发送全量明细；按 `sessionId` 缓存已发送快照，同一会话后续只发增量，新建对话、会话失效或发送失败时清理缓存。
 11. **排序**：台账树按「任务类型顺序 → 任务ID 自然升序」展示；类型顺序默认见 `options.ts` 的 `DEFAULT_TASK_TYPE_ORDER`，可通过工具栏「类型排序」调整，按类型编码持久化到 localStorage，新类型追加到末尾。
 12. **任务标签**：编辑为多选（`views/TagSelect.tsx`），持久化仍为英文逗号拼接的 `taskTag`；标签目录与已删除标记存 localStorage（`dsh-task-ledger:custom-task-tags`、`dsh-task-ledger:deleted-task-tags`），删除标签必须在单个 Dexie 事务中移除所有任务上的该标签。
+13. **常用人名**：负责人/协办人的候选姓名仅存 localStorage（`dsh-task-ledger:common-owners`），由用户在新增/编辑抽屉内增删；点击标签填入时负责人替换、协办人按英文逗号追加并去重，不自动收录历史姓名。
 
 ## 高风险区域
 
