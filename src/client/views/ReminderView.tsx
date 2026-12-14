@@ -5,7 +5,7 @@ import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
 import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes } from '../options';
 import { useTablePrefs } from '../store';
-import { taskTypeCode, taskTypeLabel, TASK_STATUSES, type TaskDerived, type TaskStatus } from '../types';
+import { statusTone, taskTypeCode, taskTypeLabel, TASK_STATUSES, type TaskDerived, type TaskStatus } from '../types';
 import { TagSelect } from './TagSelect';
 
 interface Props { t: Translate }
@@ -226,18 +226,27 @@ export function ReminderView(props: Props) {
         const path = parentPath(r);
         return React.createElement('td', { className: 'tl-td', title: path }, path || '\u00A0');
       }
-      case 'taskType':
-        return React.createElement('td', { className: 'tl-td' }, taskTypeLabel(r.taskType, typeOptions));
+      case 'taskType': {
+        const label = taskTypeLabel(r.taskType, typeOptions);
+        return React.createElement('td', { className: 'tl-td' },
+          label ? React.createElement('span', { className: 'tl-chip' }, label) : '');
+      }
       case 'taskId':
         return React.createElement('td', { className: 'tl-td' }, r.taskId);
       case 'name':
         return React.createElement('td', { className: 'tl-td', title: r.name }, r.name);
       case 'owner':
         return React.createElement('td', { className: 'tl-td' }, r.owner);
-      case 'status':
+      case 'status': {
+        const status = ('status' in d ? d.status : r.status) as TaskStatus;
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('select', { className: 'tl-select', style: fieldStyle, value: String('status' in d ? d.status : r.status), onChange: e => setField(r.id, 'status', e.target.value as TaskStatus) },
+          React.createElement('select', {
+            className: `tl-select tl-select--pill tl-tone--${statusTone(status)}`,
+            style: fieldStyle, value: status,
+            onChange: e => setField(r.id, 'status', e.target.value as TaskStatus),
+          },
             TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`)))));
+      }
       case 'plannedDate':
         return React.createElement('td', { className: 'tl-td' },
           React.createElement('input', { className: 'tl-input', style: fieldStyle, type: 'date', value: String(('plannedDate' in d ? d.plannedDate : r.plannedDate) ?? ''), onChange: e => setField(r.id, 'plannedDate', e.target.value || null) }));

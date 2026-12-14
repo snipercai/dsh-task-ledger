@@ -77,7 +77,9 @@ export function TagSelect(props: TagSelectProps) {
       style,
       title: title ?? (tags.join('，') || placeholder),
       onClick: toggleOpen,
-    }, tags.length ? tags.join('，') : (placeholder ?? '\u00A0')),
+    }, tags.length
+      ? tags.map(tag => React.createElement('span', { key: tag, className: 'tl-chip' }, tag))
+      : (placeholder ?? '\u00A0')),
     open && rect && React.createElement('div', {
       ref: menuRef,
       className: 'tl-tag-menu',

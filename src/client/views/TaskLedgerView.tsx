@@ -9,7 +9,7 @@ import { log } from '../logger';
 import { useTablePrefs } from '../store';
 import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes, saveTaskTypeOrder } from '../options';
 import { countValidConditions, evaluateFilter, loadFilter, saveFilter, type FilterGroup } from '../filter';
-import { COLUMN_IDS, taskTypeCode, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord } from '../types';
+import { COLUMN_IDS, statusTone, taskTypeCode, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord } from '../types';
 import { exportCsv, exportJson } from '../export';
 import { FilterPanel } from './FilterPanel';
 import { ImportDialog } from './ImportDialog';
@@ -18,6 +18,8 @@ import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TagSelect } from './TagSelect';
 
 const ROW_HEIGHT = 40;
+/** 纯文本展示列：行内编辑，但不套常显控件描边。 */
+const PLAIN_COLUMNS: ColumnId[] = ['taskId', 'name', 'owner', 'coOwner'];
 const columnHelper = createColumnHelper<TaskDerived>();
 /** 表头最小宽度 = 文案宽度 + 左右内边距 16 + 拖拽柄 6 + 右边框 1。 */
 const HEADER_CHROME_WIDTH = 23;
@@ -48,15 +50,21 @@ interface EditableProps {
   kind: EditableKind;
   options?: readonly SelectOption[];
   display?: string;
+  /** 展示态自定义节点（如状态胶囊），不传时回落到纯文本。 */
+  displayNode?: React.ReactNode;
   cellClass?: string;
   title?: string;
   /** 与展开箭头、行内操作按钮同行时使用，避免占满整行。 */
   flex?: boolean;
+  /** 纯文本展示，不加常显控件描边。 */
+  plain?: boolean;
+  /** 编辑态下拉框附加 class，按当前草稿值计算。 */
+  selectClass?: (value: string) => string;
   onCommit: (raw: string) => void;
 }
 
 function EditableCell(props: EditableProps) {
-  const { value, kind, options, display, cellClass, title, flex, onCommit } = props;
+  const { value, kind, options, display, displayNode, cellClass, title, flex, plain, selectClass, onCommit } = props;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const finishedRef = useRef(false);
@@ -81,7 +89,7 @@ function EditableCell(props: EditableProps) {
   if (editing) {
     if (kind === 'select') {
       return React.createElement('select', {
-        className: 'tl-cell-input',
+        className: 'tl-select tl-cell-select' + (selectClass ? ' ' + selectClass(draft) : ''),
         autoFocus: true,
         value: draft,
         onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setDraft(e.target.value),
@@ -102,8 +110,13 @@ function EditableCell(props: EditableProps) {
       },
     });
   }
-  const className = 'tl-cell-edit' + (flex ? ' tl-cell-edit--flex' : '') + (cellClass ? ` ${cellClass}` : '');
-  return React.createElement('span', { className, title: title, onClick: start }, (display ?? initial) || '\u00A0');
+  const className = 'tl-cell-edit'
+    + (flex ? ' tl-cell-edit--flex' : '')
+    + (displayNode !== undefined ? ' tl-cell-edit--node' : '')
+    + (plain ? ' tl-cell-edit--plain' : '')
+    + (cellClass ? ` ${cellClass}` : '');
+  const content = displayNode !== undefined ? displayNode : ((display ?? initial) || '\u00A0');
+  return React.createElement('span', { className, title: title, onClick: start }, content);
 }
 
 interface Props { t: Translate }
@@ -270,6 +283,26 @@ export function TaskLedgerView(props: Props) {
     }).map(r => r.id);
   }, [derived, visibleIds, hitSet]);
 
+  /** 每个任务相对根任务的层级，用于名称列逐级缩进。 */
+  const depthMap = useMemo(() => {
+    const byId = new Map(derived.map(r => [r.id, r]));
+    const depths = new Map<string, number>();
+    for (const r of derived) {
+      let depth = 0;
+      let cur = r.parentId;
+      let guard = 0;
+      while (cur && guard < 20) {
+        const parent = byId.get(cur);
+        if (!parent) break;
+        depth++;
+        cur = parent.parentId;
+        guard++;
+      }
+      depths.set(r.id, depth);
+    }
+    return depths;
+  }, [derived]);
+
   const patchCell = (id: string, field: keyof TaskDerived, raw: string) => {
     const record = records.find(r => r.id === id);
     if (!record) return;
@@ -403,16 +436,20 @@ export function TaskLedgerView(props: Props) {
             const kids = filteredChildren.get(row.id) ?? [];
             const hasKids = kids.length > 0;
             const isExpanded = !!info.row.getIsExpanded();
-            const boldClass = !row.isLeaf ? 'tl-cell--bold' : '';
+            const isRootRow = !row.parentId || !idSet.has(row.parentId);
+            const boldClass = isRootRow ? 'tl-cell--bold' : '';
+            const depth = depthMap.get(row.id) ?? 0;
             const nameCellClass = [cellClass, boldClass].filter(Boolean).join(' ');
-            return React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
+            return React.createElement('div', {
+              style: { display: 'flex', alignItems: 'center', width: '100%', boxSizing: 'border-box', paddingLeft: depth * 12 },
+            },
               hasKids
                 ? React.createElement('span', { className: 'tl-expand', onClick: () => info.row.toggleExpanded() }, isExpanded ? '▾' : '▸')
                 : React.createElement('span', { className: 'tl-expand', style: { visibility: 'hidden' } }, '▸'),
               editable
                 ? React.createElement(EditableCell, {
                     value: value as string | number | null, kind: 'text',
-                    title: String(value ?? ''), cellClass: nameCellClass, flex: true,
+                    title: String(value ?? ''), cellClass: nameCellClass, flex: true, plain: true,
                     onCommit: raw => patchCell(row.id, 'name', raw),
                   })
                 : React.createElement('span', { className: nameCellClass }, String(value ?? '')),
@@ -455,18 +492,28 @@ export function TaskLedgerView(props: Props) {
           let options: readonly SelectOption[] | undefined;
           let displayValue: string | number | null = value as string | number | null;
           let selectDisplay: string | undefined;
+          let displayNode: React.ReactNode;
+          let selectClass: ((draft: string) => string) | undefined;
           if (colId === 'status') {
             options = TASK_STATUSES.map(s => ({ label: t(`status.${s}`), value: s }));
             displayValue = value as string;
             selectDisplay = t(`status.${value as string}`);
+            displayNode = selectDisplay
+              ? React.createElement('span', { className: `tl-pill tl-tone--${statusTone(value as string)}` }, selectDisplay)
+              : null;
+            selectClass = draft => `tl-select--pill tl-tone--${statusTone(draft)}`;
           }
           if (colId === 'taskType') {
             options = taskTypeOptions.map(o => ({ label: o.name === o.code ? o.code : `${o.name}（${o.code}）`, value: o.code }));
             displayValue = value as string;
             selectDisplay = taskTypeLabel(value, taskTypeOptions);
+            displayNode = selectDisplay
+              ? React.createElement('span', { className: 'tl-chip' }, selectDisplay)
+              : null;
           }
           return React.createElement(EditableCell, {
-            value: displayValue, kind, options, display: selectDisplay, cellClass,
+            value: displayValue, kind, options, display: selectDisplay, displayNode, cellClass,
+            plain: PLAIN_COLUMNS.includes(colId), selectClass,
             title: selectDisplay ?? String(displayValue ?? ''),
             onCommit: raw => {
               // 状态改为已完成：先弹框补充实际完成与工时，确认后再落库。
@@ -481,7 +528,7 @@ export function TaskLedgerView(props: Props) {
       }));
     }
     return defs;
-  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, tagOptions, headerMinSize]);
+  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, tagOptions, headerMinSize, depthMap]);
 
   const table = useReactTable({
     data: roots,

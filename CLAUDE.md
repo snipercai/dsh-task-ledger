@@ -63,6 +63,7 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 15. **同步认证与存储**：GitLab 请求必须用 `Authorization: Bearer <PAT>`（网关不允许 `PRIVATE-TOKEN`），`credentials: 'omit'`；PAT 明文存 localStorage（`dsh-task-ledger:gitlab-sync`），禁止写入日志/导出；提交使用文件 `last_commit_id` 乐观锁；开启兼容模式后改为 `private_token` 查询参数 + 表单编码的 Commits API（规避网关 CORS 预检），展示与日志中的令牌必须脱敏。
 16. **同步合并**：三向基准存 Dexie `sync` 表（键 `base`）；字段级合并，冲突默认取远端并列在界面；修改 vs 删除冲突保留修改版本。仅写范围内任务，范围外本地任务不动。
 17. **历史与清理**：回滚用旧快照生成新提交（不 force push），只恢复范围内任务；共享类型清理需两步确认，同时删除远端当前文件与本地对应根树，但 Git 历史不会被改写。
+18. **表格字段展示**：状态用语义胶囊（`statusTone` 映射），任务类型与任务标签用小标签；可编辑字段常显描边控件，任务ID/任务名称/负责人/协办人为纯文本点击编辑；名称列仅根任务加粗，子任务按层级缩进 12px。
 
 ## 高风险区域
 
