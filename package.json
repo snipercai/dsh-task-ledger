@@ -1,9 +1,9 @@
 {
   "name": "dsh-task-ledger",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Task ledger (任务台账) panel for DeepSeek Harness: 18-field tree, task reminders, dashboard, AI analysis and in-panel chat assistant.",
+  "description": "Task ledger (任务台账) panel for DeepSeek Harness: 18-field tree, task reminders, dashboard, GitLab team sync and in-panel chat assistant.",
   "exports": {
     ".": "./index.js",
     "./client": "./lib/client.js",
