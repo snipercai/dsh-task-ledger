@@ -49,26 +49,33 @@ interface EditableProps {
   value: string | number | null;
   kind: EditableKind;
   options?: readonly SelectOption[];
-  display?: string;
-  /** 展示态自定义节点（如状态胶囊），不传时回落到纯文本。 */
-  displayNode?: React.ReactNode;
   cellClass?: string;
   title?: string;
   /** 与展开箭头、行内操作按钮同行时使用，避免占满整行。 */
   flex?: boolean;
   /** 纯文本展示，不加常显控件描边。 */
   plain?: boolean;
-  /** 编辑态下拉框附加 class，按当前草稿值计算。 */
+  /** 下拉框附加 class，按当前值计算。 */
   selectClass?: (value: string) => string;
   onCommit: (raw: string) => void;
 }
 
 function EditableCell(props: EditableProps) {
-  const { value, kind, options, display, displayNode, cellClass, title, flex, plain, selectClass, onCommit } = props;
+  const { value, kind, options, cellClass, title, flex, plain, selectClass, onCommit } = props;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const finishedRef = useRef(false);
   const initial = value === null || value === undefined ? '' : String(value);
+
+  // 下拉字段常驻 select，单击即可展开选项，省去先进入编辑态的一次点击。
+  if (kind === 'select') {
+    return React.createElement('select', {
+      className: 'tl-select tl-cell-select' + (selectClass ? ' ' + selectClass(initial) : ''),
+      value: initial,
+      title: title,
+      onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onCommit(e.target.value),
+    }, (options ?? []).map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)));
+  }
 
   const start = () => {
     finishedRef.current = false;
@@ -87,16 +94,6 @@ function EditableCell(props: EditableProps) {
   };
 
   if (editing) {
-    if (kind === 'select') {
-      return React.createElement('select', {
-        className: 'tl-select tl-cell-select' + (selectClass ? ' ' + selectClass(draft) : ''),
-        autoFocus: true,
-        value: draft,
-        onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setDraft(e.target.value),
-        onBlur: commit,
-        onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape') cancel(); },
-      }, (options ?? []).map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)));
-    }
     return React.createElement('input', {
       className: 'tl-cell-input',
       autoFocus: true,
@@ -112,11 +109,9 @@ function EditableCell(props: EditableProps) {
   }
   const className = 'tl-cell-edit'
     + (flex ? ' tl-cell-edit--flex' : '')
-    + (displayNode !== undefined ? ' tl-cell-edit--node' : '')
     + (plain ? ' tl-cell-edit--plain' : '')
     + (cellClass ? ` ${cellClass}` : '');
-  const content = displayNode !== undefined ? displayNode : ((display ?? initial) || '\u00A0');
-  return React.createElement('span', { className, title: title, onClick: start }, content);
+  return React.createElement('span', { className, title: title, onClick: start }, initial || '\u00A0');
 }
 
 interface Props { t: Translate }
@@ -491,30 +486,23 @@ export function TaskLedgerView(props: Props) {
           }
           let options: readonly SelectOption[] | undefined;
           let displayValue: string | number | null = value as string | number | null;
-          let selectDisplay: string | undefined;
-          let displayNode: React.ReactNode;
+          let selectTitle: string | undefined;
           let selectClass: ((draft: string) => string) | undefined;
           if (colId === 'status') {
             options = TASK_STATUSES.map(s => ({ label: t(`status.${s}`), value: s }));
             displayValue = value as string;
-            selectDisplay = t(`status.${value as string}`);
-            displayNode = selectDisplay
-              ? React.createElement('span', { className: `tl-pill tl-tone--${statusTone(value as string)}` }, selectDisplay)
-              : null;
+            selectTitle = t(`status.${value as string}`);
             selectClass = draft => `tl-select--pill tl-tone--${statusTone(draft)}`;
           }
           if (colId === 'taskType') {
             options = taskTypeOptions.map(o => ({ label: o.name === o.code ? o.code : `${o.name}（${o.code}）`, value: o.code }));
             displayValue = value as string;
-            selectDisplay = taskTypeLabel(value, taskTypeOptions);
-            displayNode = selectDisplay
-              ? React.createElement('span', { className: 'tl-chip' }, selectDisplay)
-              : null;
+            selectTitle = taskTypeLabel(value, taskTypeOptions);
           }
           return React.createElement(EditableCell, {
-            value: displayValue, kind, options, display: selectDisplay, displayNode, cellClass,
+            value: displayValue, kind, options, cellClass,
             plain: PLAIN_COLUMNS.includes(colId), selectClass,
-            title: selectDisplay ?? String(displayValue ?? ''),
+            title: selectTitle ?? String(displayValue ?? ''),
             onCommit: raw => {
               // 状态改为已完成：先弹框补充实际完成与工时，确认后再落库。
               if (colId === 'status' && raw === '已完成') {

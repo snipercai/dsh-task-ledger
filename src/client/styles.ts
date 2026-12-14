@@ -61,15 +61,9 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
   border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; background: var(--dsw-alias-bg-layer-1);
 }
 .tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0 4px; }
-.tl-cell-edit--node { border: none; background: transparent; }
 .tl-cell-edit--plain { border: none; background: transparent; }
 .tl-cell-input { width: 100%; min-width: 60px; padding: 3px 4px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px; }
 .tl-cell-select { width: 100%; box-sizing: border-box; }
-.tl-pill {
-  display: inline-flex; align-items: center; max-width: 100%; height: 24px; padding: 0 8px;
-  border: 1px solid transparent; border-radius: 999px; box-sizing: border-box;
-  font-size: 12px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 .tl-chip {
   display: inline-flex; align-items: center; flex: none; max-width: 100%; height: 24px; padding: 0 6px;
   border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; box-sizing: border-box;
@@ -81,7 +75,7 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-tone--done { background: transparent; border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
 .tl-tone--warn { background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, transparent); color: var(--dsw-alias-state-warn-primary); }
 .tl-tone--cancel { background: transparent; border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
-.tl-select--pill { border-radius: 999px; padding: 3px 10px; font-weight: 600; }
+.tl-select--pill { width: auto; max-width: 100%; border-radius: 999px; padding: 3px 10px; }
 .tl-tag-select { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 24px; overflow: hidden; white-space: nowrap; cursor: pointer; }
 .tl-tag-menu {
   position: fixed; z-index: 80; max-height: 240px; overflow: auto; padding: 4px;
