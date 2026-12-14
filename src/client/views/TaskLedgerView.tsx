@@ -139,6 +139,7 @@ export function TaskLedgerView(props: Props) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [completeDialog, setCompleteDialog] = useState<{ id: string; actualDate: string; workload: string; isLeaf: boolean; error?: string } | null>(null);
   const [showFilter, setShowFilter] = useState(false);
   const [filter, setFilter] = useState<FilterGroup>(() => loadFilter());
   const updateFilter = (next: FilterGroup) => { setFilter(next); saveFilter(next); };
@@ -290,6 +291,41 @@ export function TaskLedgerView(props: Props) {
     void db.tasks.update(id, { [field]: value } as Partial<TaskDerived>);
   };
 
+  /** 状态改为已完成时弹出补充框：实际完成与工时沿用已有值作为默认值。 */
+  const openCompleteDialog = (row: TaskDerived) => {
+    setCompleteDialog({
+      id: row.id,
+      actualDate: row.actualDate ?? '',
+      workload: row.workload === null || row.workload === undefined ? '' : String(row.workload),
+      isLeaf: row.isLeaf,
+    });
+  };
+
+  const confirmComplete = () => {
+    if (!completeDialog) return;
+    const record = records.find(r => r.id === completeDialog.id);
+    if (!record) {
+      setCompleteDialog(null);
+      return;
+    }
+    const actualDate = completeDialog.actualDate || null;
+    const workload = completeDialog.isLeaf
+      ? (completeDialog.workload === '' ? null : Number(completeDialog.workload))
+      : record.workload;
+    const next = { ...record, status: '已完成', actualDate, workload } as TaskDerived;
+    const problems = validateTask(next, records, { forId: record.id });
+    if (problems.length) {
+      setCompleteDialog({ ...completeDialog, error: problems.map(p => tr(p.messageKey, p.params)).join('; ') });
+      return;
+    }
+    void db.tasks.update(record.id, {
+      status: '已完成' as const,
+      actualDate,
+      ...(completeDialog.isLeaf ? { workload } : {}),
+    } as Partial<TaskDerived>);
+    setCompleteDialog(null);
+  };
+
   const columns = useMemo(() => {
     const editableStatus: ColumnId[] = ['taskType', 'taskId', 'name', 'owner', 'coOwner', 'status', 'plannedDate', 'actualDate', 'workload', 'progress', 'riskNext', 'deliverable', 'lastUpdated'];
     const defs: any[] = [];
@@ -431,7 +467,15 @@ export function TaskLedgerView(props: Props) {
           }
           return React.createElement(EditableCell, {
             value: displayValue, kind, options, display: selectDisplay, cellClass,
-            title: selectDisplay ?? String(displayValue ?? ''), onCommit: raw => patchCell(row.id, colId, raw),
+            title: selectDisplay ?? String(displayValue ?? ''),
+            onCommit: raw => {
+              // 状态改为已完成：先弹框补充实际完成与工时，确认后再落库。
+              if (colId === 'status' && raw === '已完成') {
+                openCompleteDialog(row);
+                return;
+              }
+              patchCell(row.id, colId, raw);
+            },
           });
         },
       }));
@@ -604,6 +648,28 @@ export function TaskLedgerView(props: Props) {
         else await db.tasks.update(record.id, record);
       },
     }),
+    completeDialog && React.createElement('div', { className: 'tl-modal-overlay' },
+      React.createElement('div', { className: 'tl-modal', style: { width: 'min(420px, 100%)' } },
+        React.createElement('div', { className: 'tl-modal-head' },
+          React.createElement('strong', null, t('complete.title'))),
+        React.createElement('div', { className: 'tl-modal-body' },
+          React.createElement('div', { className: 'tl-hint', style: { padding: '0 0 10px' } }, t('complete.hint')),
+          React.createElement('div', { className: 'tl-field' },
+            React.createElement('label', null, t('columns.actualDate')),
+            React.createElement('input', {
+              className: 'tl-input', type: 'date', value: completeDialog.actualDate,
+              onChange: e => setCompleteDialog({ ...completeDialog, actualDate: e.target.value, error: undefined }),
+            })),
+          completeDialog.isLeaf && React.createElement('div', { className: 'tl-field' },
+            React.createElement('label', null, t('columns.workload')),
+            React.createElement('input', {
+              className: 'tl-input', type: 'number', value: completeDialog.workload,
+              onChange: e => setCompleteDialog({ ...completeDialog, workload: e.target.value, error: undefined }),
+            })),
+          completeDialog.error && React.createElement('div', { className: 'tl-notice tl-notice--error' }, completeDialog.error)),
+        React.createElement('div', { className: 'tl-modal-foot' },
+          React.createElement('button', { className: 'tl-btn', onClick: () => setCompleteDialog(null) }, t('common.cancel')),
+          React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: confirmComplete }, t('common.confirm'))))),
     importOpen && React.createElement(ImportDialog, {
       t,
       existing: records,
