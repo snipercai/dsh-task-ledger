@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账（含高级筛选）、待办提醒、看板、AI 分析、GitLab 多人同步与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据存于浏览器 IndexedDB（Dexie），无后端服务；启用同步后按用户配置读写 GitLab 仓库中的 JSON。
+`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账（含高级筛选）、待办提醒、看板、GitLab 多人同步与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据存于浏览器 IndexedDB（Dexie），无后端服务；启用同步后按用户配置读写 GitLab 仓库中的 JSON。
 
 ## 技术栈
 
@@ -31,7 +31,7 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 - `cordis.patch.yml`：插件注入清单
 - `src/client/`：客户端全部源码
   - `index.ts`：注册侧栏与主面板槽位
-  - `views/`：台账 / 待办提醒 / 看板 / AI 分析 / GitLab 同步（`SyncView`/`SyncHistory`/`SyncCleanup`）/ 底部对话助手 / 详情抽屉 / 导入弹窗 / 筛选面板
+  - `views/`：台账 / 待办提醒 / 看板 / GitLab 同步（`SyncView`/`SyncHistory`/`SyncCleanup`）/ 底部对话助手 / 详情抽屉 / 导入弹窗 / 筛选面板 / 日志查看（`LogViewer`）
   - `chat/`：动作协议解析、全量摘要与相关明细、会话增量、提示词、确认后的单事务执行
   - `db.ts`：Dexie 表结构与版本迁移（v4 新增 `sync` 基准表）
   - `sync.ts`：GitLab 同步配置/状态、范围计算、API、三向合并调度、历史回滚、共享类型清理

@@ -1,21 +1,45 @@
 import React, { useState } from 'react';
 import { CSS } from '../styles';
 import type { Translate } from '../i18n';
-import type { AiServices } from './AIAnalysisView';
 import { TaskLedgerView } from './TaskLedgerView';
 import { ReminderView } from './ReminderView';
 import { DashboardView } from './DashboardView';
-import { AIAnalysisView } from './AIAnalysisView';
 import { SyncView } from './SyncView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LedgerChatPanel } from './LedgerChatPanel';
+
+interface AiServices {
+  sessions?: any;
+  speech?: {
+    get: () => any;
+    getReadiness: () => { catalog: any; connected: boolean; error: string | null };
+    transcribe: (
+      payload: { audioBase64: string; providerId?: string; language?: string },
+      signal: AbortSignal,
+    ) => Promise<string>;
+    subscribe: (listener: () => void) => () => void;
+  };
+  skills?: {
+    list: (sessionId: string, signal?: AbortSignal) => Promise<Array<{
+      name: string;
+      description?: string;
+      modelInvocable?: boolean;
+    }>>;
+  };
+  sessionHome?: (
+    title: string,
+    options?: { pick?: boolean },
+  ) => Promise<{ workspaceId?: string; cwd?: string } | null>;
+  fileUpload?: any;
+  modelDirectories?: any;
+}
 
 interface Props {
   t: Translate;
   aiServices?: AiServices;
 }
 
-type TabKey = 'ledger' | 'reminder' | 'dashboard' | 'ai' | 'sync';
+type TabKey = 'ledger' | 'reminder' | 'sync' | 'dashboard';
 
 export function WorkbenchRoot(props: Props) {
   const { t, aiServices } = props;
@@ -24,16 +48,14 @@ export function WorkbenchRoot(props: Props) {
   const tabs: Array<[TabKey, string]> = [
     ['ledger', 'tabs.ledger'],
     ['reminder', 'tabs.reminder'],
-    ['dashboard', 'tabs.dashboard'],
-    ['ai', 'tabs.ai'],
     ['sync', 'tabs.sync'],
+    ['dashboard', 'tabs.dashboard'],
   ];
 
   const view = tab === 'ledger' ? React.createElement(TaskLedgerView, { t })
     : tab === 'reminder' ? React.createElement(ReminderView, { t })
-    : tab === 'dashboard' ? React.createElement(DashboardView, { t })
-    : tab === 'ai' ? React.createElement(AIAnalysisView, { t, aiServices })
-    : React.createElement(SyncView, { t });
+    : tab === 'sync' ? React.createElement(SyncView, { t })
+    : React.createElement(DashboardView, { t });
 
   return React.createElement('div', { className: 'tl-root' },
     React.createElement('style', null, CSS),

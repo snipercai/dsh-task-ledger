@@ -324,7 +324,6 @@ export function apply(ctx: any): void {
       inject: () => ({
         aiServices: {
           sessions: ctx.sessions,
-          uiWorkspace,
           speech,
           skills,
           fileUpload,

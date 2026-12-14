@@ -5,14 +5,15 @@ import { db } from '../db';
 import { daysBetween, deriveAll, nameTooLong, subtreeIds, validateTask } from '../compute';
 import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
-import { downloadLog, log } from '../logger';
+import { log } from '../logger';
 import { useTablePrefs } from '../store';
 import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes, saveTaskTypeOrder } from '../options';
 import { countValidConditions, evaluateFilter, loadFilter, saveFilter, type FilterGroup } from '../filter';
-import { COLUMN_IDS, taskTypeCode, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord, type TaskStatus } from '../types';
+import { COLUMN_IDS, taskTypeCode, taskTypeLabel, TASK_STATUSES, type ColumnId, type TaskDerived, type TaskRecord } from '../types';
 import { exportCsv, exportJson } from '../export';
 import { FilterPanel } from './FilterPanel';
 import { ImportDialog } from './ImportDialog';
+import { LogViewer } from './LogViewer';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TagSelect } from './TagSelect';
 
@@ -136,6 +137,8 @@ export function TaskLedgerView(props: Props) {
   const [showTypeOrder, setShowTypeOrder] = useState(false);
   const [typeOrder, setTypeOrder] = useState<string[]>(() => getTaskTypeOrder());
   const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [filter, setFilter] = useState<FilterGroup>(() => loadFilter());
   const updateFilter = (next: FilterGroup) => { setFilter(next); saveFilter(next); };
@@ -476,29 +479,6 @@ export function TaskLedgerView(props: Props) {
     });
   };
 
-  const doBatchStatus = (status: TaskStatus) => {
-    if (activeSelected.size === 0) return;
-    const problems: string[] = [];
-    const ids: string[] = [];
-    for (const id of activeSelected) {
-      const r = records.find(x => x.id === id);
-      if (!r) continue;
-      const issues = validateTask({ ...r, workload: derived.find(x => x.id === id)?.workload ?? r.workload, status }, records, { forId: id });
-      if (issues.length) problems.push(...issues.map(p => tr(p.messageKey, p.params)));
-      ids.push(id);
-    }
-    if (problems.length) {
-      setNotice({ text: tr('validation.batchRejected') + ': ' + problems.join('; '), error: true });
-      return;
-    }
-    void db.transaction('rw', db.tasks, async () => {
-      for (const id of ids) await db.tasks.update(id, { status });
-    }).then(() => {
-      setSelected(new Set());
-      setNotice({ text: tr('actions.batchUpdated', { count: String(ids.length) }) });
-    });
-  };
-
   const openImport = () => setImportOpen(true);
   const doImport = async (rows: TaskRecord[]) => {
     log('info', 'import', `importing ${rows.length} rows`);
@@ -512,11 +492,13 @@ export function TaskLedgerView(props: Props) {
     setNotice({ text: tr('import.success', { count: String(rows.length) }) });
   };
 
+  const exportScope = useMemo(() => (hitSet ? derived.filter(r => hitSet.has(r.id)) : derived), [derived, hitSet]);
+
   const doExport = (format: 'csv' | 'json') => {
-    const scope = hitSet ? derived.filter(r => hitSet.has(r.id)) : derived;
-    if (format === 'csv') exportCsv(scope);
-    else exportJson(scope);
-    setNotice({ text: tr('export.success', { count: String(scope.length) }) });
+    if (format === 'csv') exportCsv(exportScope);
+    else exportJson(exportScope);
+    setNotice({ text: tr('export.success', { count: String(exportScope.length) }) });
+    setExportOpen(false);
   };
 
   const rowClass = (row: TaskDerived): string => {
@@ -546,13 +528,10 @@ export function TaskLedgerView(props: Props) {
         className: 'tl-btn' + (showTypeOrder ? ' tl-btn--active' : ''),
         onClick: () => setShowTypeOrder(v => !v),
       }, t('actions.typeOrder')),
-      React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: () => doBatchStatus('进行中') }, t('status.进行中')),
-      React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: () => doBatchStatus('已完成') }, t('status.已完成')),
       React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: doDelete }, t('actions.delete')),
-      React.createElement('button', { className: 'tl-btn', onClick: () => doExport('csv') }, t('export.csv')),
-      React.createElement('button', { className: 'tl-btn', onClick: () => doExport('json') }, t('export.json')),
-      React.createElement('button', { className: 'tl-btn', onClick: downloadLog }, t('log.export')),
+      React.createElement('button', { className: 'tl-btn', onClick: () => setExportOpen(true) }, t('actions.export')),
       React.createElement('button', { className: 'tl-btn', onClick: openImport }, t('actions.import')),
+      React.createElement('button', { className: 'tl-btn', onClick: () => setLogOpen(true) }, t('log.title')),
       React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: () => setDrawer({ mode: 'create', parentId: null }) }, t('actions.add')),
     ),
     showFilter && React.createElement(FilterPanel, {
@@ -631,6 +610,18 @@ export function TaskLedgerView(props: Props) {
       onClose: () => setImportOpen(false),
       onImport: doImport,
     }),
+    exportOpen && React.createElement('div', { className: 'tl-modal-overlay' },
+      React.createElement('div', { className: 'tl-modal', style: { width: 'min(420px, 100%)' } },
+        React.createElement('div', { className: 'tl-modal-head' },
+          React.createElement('strong', null, t('export.title'))),
+        React.createElement('div', { className: 'tl-modal-body' },
+          React.createElement('div', { style: { fontSize: 12 } }, t('export.count', { count: String(exportScope.length) })),
+          hitSet ? React.createElement('div', { className: 'tl-hint', style: { padding: '6px 0 0' } }, t('export.scopeHit')) : null),
+        React.createElement('div', { className: 'tl-modal-foot' },
+          React.createElement('button', { className: 'tl-btn', onClick: () => setExportOpen(false) }, t('common.cancel')),
+          React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: () => doExport('csv') }, t('export.csv')),
+          React.createElement('button', { className: 'tl-btn', onClick: () => doExport('json') }, t('export.json'))))),
+    logOpen && React.createElement(LogViewer, { t, onClose: () => setLogOpen(false) }),
   );
 }
 
