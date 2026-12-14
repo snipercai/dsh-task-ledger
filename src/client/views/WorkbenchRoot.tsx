@@ -6,6 +6,7 @@ import { TaskLedgerView } from './TaskLedgerView';
 import { ReminderView } from './ReminderView';
 import { DashboardView } from './DashboardView';
 import { AIAnalysisView } from './AIAnalysisView';
+import { SyncView } from './SyncView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LedgerChatPanel } from './LedgerChatPanel';
 
@@ -14,7 +15,7 @@ interface Props {
   aiServices?: AiServices;
 }
 
-type TabKey = 'ledger' | 'reminder' | 'dashboard' | 'ai';
+type TabKey = 'ledger' | 'reminder' | 'dashboard' | 'ai' | 'sync';
 
 export function WorkbenchRoot(props: Props) {
   const { t, aiServices } = props;
@@ -25,12 +26,14 @@ export function WorkbenchRoot(props: Props) {
     ['reminder', 'tabs.reminder'],
     ['dashboard', 'tabs.dashboard'],
     ['ai', 'tabs.ai'],
+    ['sync', 'tabs.sync'],
   ];
 
   const view = tab === 'ledger' ? React.createElement(TaskLedgerView, { t })
     : tab === 'reminder' ? React.createElement(ReminderView, { t })
     : tab === 'dashboard' ? React.createElement(DashboardView, { t })
-    : React.createElement(AIAnalysisView, { t, aiServices });
+    : tab === 'ai' ? React.createElement(AIAnalysisView, { t, aiServices })
+    : React.createElement(SyncView, { t });
 
   return React.createElement('div', { className: 'tl-root' },
     React.createElement('style', null, CSS),

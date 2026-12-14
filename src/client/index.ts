@@ -1,5 +1,6 @@
 import { installI18n, I18N_NS, tr } from './i18n';
 import { installLogger, log } from './logger';
+import { startSyncScheduler } from './sync';
 import { PanelIcon } from './PanelIcon';
 import { WorkbenchRoot } from './views/WorkbenchRoot';
 
@@ -301,6 +302,11 @@ export function apply(ctx: any): void {
   const fileUpload = ctx.get?.('fileUpload');
   const modelDirectories = ctx.get?.('modelDirectories');
   log('info', 'apply', `optional services: fileUpload=${Boolean(fileUpload)} modelDirectories=${Boolean(modelDirectories)}`);
+
+  ctx.effect(() => {
+    const stopScheduler = startSyncScheduler();
+    return () => stopScheduler();
+  }, 'task-ledger: gitlab sync scheduler');
 
   ctx.effect(() => {
     const disposeSidebar = ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
