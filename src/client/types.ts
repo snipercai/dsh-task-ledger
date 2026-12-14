@@ -55,6 +55,20 @@ export function taskTypeLabel(code: string | null | undefined, options: readonly
   return hit ? hit.name : c;
 }
 
+/** 状态胶囊色调：neutral 待启动 / brand 进行中 / done 已完成 / warn 暂停 / cancel 取消。 */
+export type StatusTone = 'neutral' | 'brand' | 'done' | 'warn' | 'cancel';
+
+/** 状态到胶囊色调的映射，未知状态回落中性色。 */
+export function statusTone(status: string | null | undefined): StatusTone {
+  switch (status) {
+    case '进行中': return 'brand';
+    case '已完成': return 'done';
+    case '暂停': return 'warn';
+    case '取消': return 'cancel';
+    default: return 'neutral';
+  }
+}
+
 /** 任务标签拆分：兼容中英文逗号 / 分号 / 顿号。 */
 export function splitTaskTags(value: string | null | undefined): string[] {
   return (value ?? '').split(/[,，;；、]/).map(s => s.trim()).filter(Boolean);

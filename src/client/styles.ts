@@ -48,17 +48,41 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-row--selected .tl-td:first-child { border-left: 1px solid var(--dsw-alias-brand-primary); }
 .tl-row--selected .tl-td:last-child { border-right: 1px solid var(--dsw-alias-brand-primary); }
 .tl-row--ancestor { opacity: .72; }
-.tl-td { border-bottom: 1px solid var(--dsw-alias-border-l1); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 40px; box-sizing: border-box; }
+.tl-td { border-bottom: 1px solid var(--dsw-alias-border-l1); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 40px; box-sizing: border-box; vertical-align: middle; }
 .tl-td--sticky { position: sticky; left: 0; z-index: 2; background: var(--tl-row-bg, var(--dsw-alias-bg-base)); }
 .tl-row:hover .tl-td--sticky { background: var(--dsw-alias-bg-layer-1); }
 .tl-cell--error { color: var(--dsw-alias-state-error-primary); }
 .tl-cell--warn { color: var(--dsw-alias-state-warn-primary); }
 .tl-cell--bold { font-weight: 600; }
 .tl-expand { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; cursor: pointer; margin-right: 2px; color: var(--dsw-alias-label-secondary); }
-.tl-cell-edit { display: flex; align-items: center; width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; box-sizing: border-box; height: 100%; min-width: 0; overflow: hidden; cursor: text; }
-.tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0; }
+.tl-cell-edit {
+  display: flex; align-items: center; width: calc(100% + 8px); margin: 0 -4px; padding: 0 4px;
+  box-sizing: border-box; height: 26px; min-width: 0; overflow: hidden; cursor: text;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; background: var(--dsw-alias-bg-layer-1);
+}
+.tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0 4px; }
+.tl-cell-edit--node { border: none; background: transparent; }
+.tl-cell-edit--plain { border: none; background: transparent; }
 .tl-cell-input { width: 100%; min-width: 60px; padding: 3px 4px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px; }
-.tl-tag-select { display: block; width: 100%; min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tl-cell-select { width: 100%; box-sizing: border-box; }
+.tl-pill {
+  display: inline-flex; align-items: center; max-width: 100%; height: 24px; padding: 0 8px;
+  border: 1px solid transparent; border-radius: 999px; box-sizing: border-box;
+  font-size: 12px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tl-chip {
+  display: inline-flex; align-items: center; flex: none; max-width: 100%; height: 24px; padding: 0 6px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; box-sizing: border-box;
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary);
+  font-size: 12px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tl-tone--neutral { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
+.tl-tone--brand { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, transparent); color: var(--dsw-alias-brand-primary); }
+.tl-tone--done { background: transparent; border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
+.tl-tone--warn { background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, transparent); color: var(--dsw-alias-state-warn-primary); }
+.tl-tone--cancel { background: transparent; border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
+.tl-select--pill { border-radius: 999px; padding: 3px 10px; font-weight: 600; }
+.tl-tag-select { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 24px; overflow: hidden; white-space: nowrap; cursor: pointer; }
 .tl-tag-menu {
   position: fixed; z-index: 80; max-height: 240px; overflow: auto; padding: 4px;
   display: flex; flex-direction: column; gap: 2px;
