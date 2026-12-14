@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账（含高级筛选）、待办提醒、看板、AI 分析与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据仅保存在浏览器 IndexedDB（Dexie），无后端服务。
+`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供 18 字段树形任务台账（含高级筛选）、待办提醒、看板、AI 分析、GitLab 多人同步与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据存于浏览器 IndexedDB（Dexie），无后端服务；启用同步后按用户配置读写 GitLab 仓库中的 JSON。
 
 ## 技术栈
 
@@ -13,6 +13,7 @@
 - Dexie 4（IndexedDB）、Zustand 5（列宽/显隐偏好，localStorage）
 - TanStack Table / Virtual、ECharts 5、xlsx 0.18
 - 对话助手复用宿主 DSH 会话（`ctx.sessions`），不直连模型服务
+- GitLab 同步：浏览器直连 GitLab REST API，`Authorization: Bearer <PAT>`，无后端
 - 包管理 pnpm；构建 `node build.mjs`
 
 ## 常用命令
@@ -30,9 +31,11 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 - `cordis.patch.yml`：插件注入清单
 - `src/client/`：客户端全部源码
   - `index.ts`：注册侧栏与主面板槽位
-  - `views/`：台账 / 待办提醒 / 看板 / AI 分析 / 底部对话助手 / 详情抽屉 / 导入弹窗 / 筛选面板
+  - `views/`：台账 / 待办提醒 / 看板 / AI 分析 / GitLab 同步（`SyncView`/`SyncHistory`/`SyncCleanup`）/ 底部对话助手 / 详情抽屉 / 导入弹窗 / 筛选面板
   - `chat/`：动作协议解析、全量摘要与相关明细、会话增量、提示词、确认后的单事务执行
-  - `db.ts`：Dexie 表结构与版本迁移
+  - `db.ts`：Dexie 表结构与版本迁移（v4 新增 `sync` 基准表）
+  - `sync.ts`：GitLab 同步配置/状态、范围计算、API、三向合并调度、历史回滚、共享类型清理
+  - `merge.ts`：任务字段级三向合并、冲突模型与集合指纹
   - `compute.ts` / `dashboard.ts` / `ai.ts`：派生字段、统计、提示词
   - `filter.ts`：高级筛选模型、按字段类型运算符、纯函数求值与 localStorage 持久化
   - `import.ts` / `export.ts`：CSV/JSON/Excel 两阶段导入与导出
@@ -50,12 +53,16 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 5. **Dexie 迁移**：已发布的 `version(N)` 块不可修改，只允许追加 `version(N+1)`。
 6. **统计口径**：看板只统计叶子任务；导出范围是最终筛选命中集合（快速搜索 ∩ 高级筛选）。
 7. **样式**：只使用 `--dsw-alias-*` 语义 token，禁止硬编码十六进制颜色，保证深浅色主题自动切换。
-8. **无后端**：不引入服务端依赖，所有数据留在浏览器。
+8. **无后端**：不引入服务端依赖，所有数据默认留在浏览器；启用 GitLab 同步后按用户配置读写其仓库。
 9. **对话写操作**：模型只输出 `ledger-actions` 动作块；必须经客户端解析、校验和用户确认后，在单个 Dexie 事务中执行，禁止自动落库。
 10. **对话上下文**：每轮发送全量统计摘要 + 相关/变化任务明细，禁止再发送全量明细；按 `sessionId` 缓存已发送快照，同一会话后续只发增量，新建对话、会话失效或发送失败时清理缓存。
 11. **排序**：台账树按「任务类型顺序 → 任务ID 自然升序」展示；类型顺序默认见 `options.ts` 的 `DEFAULT_TASK_TYPE_ORDER`，可通过工具栏「类型排序」调整，按类型编码持久化到 localStorage，新类型追加到末尾。
 12. **任务标签**：编辑为多选（`views/TagSelect.tsx`），持久化仍为英文逗号拼接的 `taskTag`；标签目录与已删除标记存 localStorage（`dsh-task-ledger:custom-task-tags`、`dsh-task-ledger:deleted-task-tags`），删除标签必须在单个 Dexie 事务中移除所有任务上的该标签。
 13. **常用人名**：负责人/协办人的候选姓名仅存 localStorage（`dsh-task-ledger:common-owners`），由用户在新增/编辑抽屉内增删；点击标签填入时负责人替换、协办人按英文逗号追加并去重，不自动收录历史姓名。
+14. **同步范围**：以根任务的任务类型判定，选中类型的根任务及其全部后代整棵同步（子任务不可单独选择）；范围外远端任务在提交时原样保留，范围外本地任务不推送、不删除。
+15. **同步认证与存储**：GitLab 请求必须用 `Authorization: Bearer <PAT>`（网关不允许 `PRIVATE-TOKEN`），`credentials: 'omit'`；PAT 明文存 localStorage（`dsh-task-ledger:gitlab-sync`），禁止写入日志/导出；提交使用文件 `last_commit_id` 乐观锁；开启兼容模式后改为 `private_token` 查询参数 + 表单编码的 Commits API（规避网关 CORS 预检），展示与日志中的令牌必须脱敏。
+16. **同步合并**：三向基准存 Dexie `sync` 表（键 `base`）；字段级合并，冲突默认取远端并列在界面；修改 vs 删除冲突保留修改版本。仅写范围内任务，范围外本地任务不动。
+17. **历史与清理**：回滚用旧快照生成新提交（不 force push），只恢复范围内任务；共享类型清理需两步确认，同时删除远端当前文件与本地对应根树，但 Git 历史不会被改写。
 
 ## 高风险区域
 
@@ -63,6 +70,8 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 - `src/client/import.ts` 的两阶段导入：阶段一纯内存校验，阶段二事务写入。禁止绕过校验直接写库。
 - `src/client/chat/actions.ts` 的动作执行：必须在整批校验通过后于单个 Dexie 事务中写入，禁止绕过用户确认或拆分事务。
 - `src/client/index.ts` 的槽位注册与 `build.mjs` 的 external 列表：改错会导致宿主白屏或 React 双实例。
+- `src/client/sync.ts`：会直接改写用户共享的 GitLab 文件并回写本地台账；回滚、清理为跨用户不可逆操作，禁止绕过两步确认或乐观锁。
+- `src/client/db.ts` 的 `version(4)`：只新增 `sync` 表，不得改动 v1–v3 或覆盖 `tasks` 表结构。
 
 ## 规则引用
 

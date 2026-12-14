@@ -2,13 +2,22 @@ import Dexie, { type Table } from 'dexie';
 import { yyyyMMdd } from './compute';
 import { parseTaskType, TASK_TYPE_PRESETS, type TaskRecord } from './types';
 
+/** GitLab 同步基准快照（三向合并的共同祖先）。 */
+export interface SyncBaseRow {
+  key: 'base';
+  tasks: TaskRecord[];
+  syncedAt: string;
+}
+
 /**
  * 任务台账数据库。已发布的 version(N) 块不可修改，只允许追加 version(N+1)。
  * v2：字段模型改版（删 KR/创建时间/更新时间，主标签→任务标签，展示ID→任务ID，
  *     新增任务类型，ID 改为 T-YYYYMMDD-三位序号，状态「未开始」→「待启动」）。
+ * v4：新增 sync 表，保存 GitLab 同步基准快照。
  */
 export class TaskLedgerDB extends Dexie {
   tasks!: Table<TaskRecord, string>;
+  sync!: Table<SyncBaseRow, string>;
 
   constructor() {
     super('dsh-task-ledger');
@@ -118,6 +127,9 @@ export class TaskLedgerDB extends Dexie {
         return { ...r, taskType: code, taskTag: [...tags].join(',') };
       });
       await table.bulkPut(migrated as TaskRecord[]);
+    });
+    this.version(4).stores({
+      sync: 'key',
     });
   }
 }

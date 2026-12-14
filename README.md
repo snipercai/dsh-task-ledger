@@ -1,6 +1,6 @@
 # dsh-task-ledger
 
-DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左侧栏入口与主面板，提供 18 字段树形任务台账、待办提醒、看板与 AI 分析，数据存于浏览器 IndexedDB（Dexie）。
+DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左侧栏入口与主面板，提供 18 字段树形任务台账、待办提醒、看板、AI 分析与 GitLab 多人同步，数据存于浏览器 IndexedDB（Dexie）。
 
 ## 技术栈
 
@@ -21,6 +21,7 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 - **AI 分析**：生成统计 JSON（含 workload 汇总）与默认提示词，可复制或在会话中讨论。
 - **对话助手**：主面板底部常驻可折叠对话区，复用 DSH 会话；支持语音输入、会话级模型选择、文件选择/拖拽上传与 `/` 技能联想；新建会话优先归属 `~/.dsh/task-ledger` 专用工作区「任务台账」（目录不可用时回退系统选择器或默认 cwd）；模型输出 `ledger-actions` 动作块，经用户确认后批量写入台账（新增、修改、批量改状态、递归删除）。
 - **导入导出**：CSV/JSON/Excel 导入（两阶段，校验通过整批写入），CSV/JSON 导出（18 列全列，范围为快速搜索与高级筛选的最终命中集合）。
+- **GitLab 多人同步**：把台账托管为 GitLab 仓库中的 JSON 文件，支持拉取/合并/提交、按频率自动同步、提交历史浏览与回滚、共享类型清理；按根任务的任务类型限定同步范围（选中类型的根任务整棵同步），范围外任务不推送也不删除。
 
 ## 技术要点
 
@@ -30,6 +31,10 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 - 数据派生字段（`isLeaf`/`isDelayed`/`delayDays`，以及父节点 `workload` 汇总）运行时计算，不持久化。
 - 高级筛选为纯函数求值（`filter.ts`），相对日期显式传入 `today`；筛选条件持久化到 localStorage，与台账数据分离。
 - 对话助手通过 `ctx.sessions` 复用宿主模型能力；写操作以 `ledger-actions` 动作块表达，先校验、再人工确认、最后在单个 Dexie 事务中执行。台账上下文按「全量统计摘要 + 相关任务明细 + 会话增量」发送，避免大台账多轮对话时 token 线性增长。
+- GitLab 同步直连仓库 REST API：认证使用 `Authorization: Bearer <PAT>`（网关不允许 `PRIVATE-TOKEN` 跨域头），以文件 `last_commit_id` 做乐观锁；同步基准（共同祖先）存 Dexie `sync` 表，拉取后与本地做字段级三向合并，冲突默认取远端并在界面列出。
+- 同步范围以根任务的任务类型判定，选中类型的根任务及其全部后代整棵同步；范围外远端任务在提交时原样保留，范围外本地任务不参与同步。
+- 「兼容模式（令牌走查询参数）」用于前置网关不支持 CORS 预检的环境：令牌改由 `private_token` 传递、写操作改用表单编码的 Commits API，只发简单请求、不触发 `OPTIONS`；代价是令牌会出现在网关访问日志中。
+- 自动同步由插件 `apply` 安装的定时器执行，仅在 DSH 运行时生效。
 
 ## 项目结构
 
@@ -37,7 +42,10 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 .
 ├── index.js                # Host 半边入口
 ├── cordis.patch.yml        # 插件注入清单
-├── src/client/             # 客户端源码（index.ts、views、chat、db、compute 等）
+├── src/client/             # 客户端源码（index.ts、views、chat、db、compute、sync 等）
+│   ├── sync.ts             # GitLab 同步：配置、API、范围、调度、历史/回滚/清理
+│   ├── merge.ts            # 三向合并与任务指纹
+│   └── views/Sync*.tsx     # 同步 / 历史 / 清理界面
 ├── locale/                 # 插件市场展示元数据（zh/en）
 ├── lib/client.js           # 构建产物（随仓库提交）
 ├── build.mjs               # esbuild 构建脚本
@@ -51,13 +59,15 @@ pnpm install
 node build.mjs   # 产出 lib/client.js
 ```
 
-## 备份
+## 仓库镜像
 
-主仓库为 GitHub。内部 GitLab 的 `main` 是保护分支，备份统一推送到 `backup` 分支：
+主仓库为 GitHub。内部 GitLab 的 `main` 作为仓库镜像（已取消保护），每次合并后保持两个远端 `main` 一致：
 
 ```bash
-git push gitlab main:backup
+git push gitlab main:main
 ```
+
+注意：这与插件内的「GitLab 数据同步」是两件事；后者同步的是台账 JSON，不是源码。
 
 ## 相关文档
 

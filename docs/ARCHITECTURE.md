@@ -6,7 +6,7 @@
 
 设计目标：
 
-- **零后端**：任务数据默认只留在用户浏览器，插件停用或关闭页面不丢数据；仅底部对话助手会把全量统计摘要与相关任务明细随消息交给宿主配置的模型。
+- **零后端**：任务数据默认只留在用户浏览器，插件停用或关闭页面不丢数据；仅底部对话助手会把全量统计摘要与相关任务明细随消息交给宿主配置的模型。启用 GitLab 同步后，范围内的任务会由浏览器直连用户配置的 GitLab 仓库读写。
 - **跟随宿主主题与语言**：颜色全部走语义 token，文案走 locale 服务。
 - **可独立分发**：`lib/client.js` 为单 chunk 产物，安装目录即可使用。
 
@@ -29,7 +29,9 @@ flowchart TB
     REMINDER["ReminderView"]
     DASH["DashboardView"]
     AI["AIAnalysisView"]
+    SYNC["SyncView / SyncHistory / SyncCleanup"]
     CHAT["LedgerChatPanel"]
+    SYNCAPI["sync.ts / merge.ts"]
     IO["import.ts / export.ts"]
     COMPUTE["compute.ts / dashboard.ts / ai.ts"]
     FILTER["filter.ts / views/FilterPanel.tsx"]
@@ -37,10 +39,14 @@ flowchart TB
   end
 
   subgraph STORAGE["浏览器存储与第三方库"]
-    IDB[("IndexedDB<br/>dsh-task-ledger")]
-    LS[("localStorage<br/>列偏好 / 筛选条件 / 自定义选项 / 日志")]
+    IDB[("IndexedDB<br/>dsh-task-ledger（tasks + sync）")]
+    LS[("localStorage<br/>同步配置 / 列偏好 / 筛选条件 / 自定义选项 / 日志")]
     ECH["ECharts"]
     XLSX["xlsx"]
+  end
+
+  subgraph EXTERNAL["外部服务（用户配置）"]
+    GITLAB["GitLab 仓库<br/>共享 JSON 文件"]
   end
 
   HOSTHALF --> LOADER
@@ -52,7 +58,12 @@ flowchart TB
   ROOT --> REMINDER
   ROOT --> DASH
   ROOT --> AI
+  ROOT --> SYNC
   ROOT --> CHAT
+  SYNC --> SYNCAPI
+  SYNCAPI --> DB
+  SYNCAPI -.->|HTTPS + Bearer PAT| GITLAB
+  SYNCAPI --> LS
   CHAT -.->|发送提示词 / 订阅事件| SESS
   LEDGER --> IO
   LEDGER --> COMPUTE
@@ -78,7 +89,7 @@ flowchart TB
 | `index.js` | Host 半边入口，当前为空实现 | 无 |
 | `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
 | `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
-| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
+| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载台账 / 提醒 / 看板 / AI / 同步五个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
 | `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、高级筛选、行内编辑、批量操作、列偏好 | → db、compute、filter、options、import/export |
 | `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
 | `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期叶子任务聚合，列宽与列显隐，行内编辑并批量写回 | → db、compute、options、store |
@@ -88,8 +99,13 @@ flowchart TB
 | `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签与常用人名维护、父节点工时只读汇总） | → compute、options、db |
 | `views/TagSelect.tsx` | 任务标签多选控件（台账 / 待办提醒共用） | → types、i18n |
 | `views/ImportDialog.tsx` | 导入向导：字段映射、预览、错误提示 | → import |
+| `views/SyncView.tsx` | 同步主界面：连接配置、范围、频率、状态、结果与冲突列表 | → sync、merge、db |
+| `views/SyncHistory.tsx` | 版本历史：提交列表、版本预览与下载、恢复确认 | → sync、export |
+| `views/SyncCleanup.tsx` | 共享类型清单、勾选与两步高危确认清理 | → sync |
 | `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
-| `db.ts` | Dexie 表结构、版本迁移、任务 ID 生成 | → types、compute |
+| `db.ts` | Dexie 表结构、版本迁移（v4 `sync` 基准表）、任务 ID 生成 | → types、compute |
+| `sync.ts` | GitLab 同步：配置/状态、范围计算、REST 调用、三向合并调度、历史回滚、类型清理、自动同步定时器 | → db、merge、types、options、logger |
+| `merge.ts` | 字段级三向合并、冲突模型、任务集合指纹（纯函数） | → types、import（FIELD_ORDER） |
 | `compute.ts` | 日期工具、延期判定、叶子判定、派生（含父节点工时汇总）、校验、建议任务 ID | → types |
 | `filter.ts` | 筛选模型、按字段类型运算符、纯函数求值、条件 localStorage 持久化 | → types、compute |
 | `dashboard.ts` | 叶子任务统计与图表 option 构建 | → types |
@@ -159,6 +175,17 @@ flowchart TB
 
 以最终命中集合（快速搜索 ∩ 高级筛选）为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
 
+### GitLab 同步
+
+1. 配置存 localStorage `dsh-task-ledger:gitlab-sync`，状态存 `dsh-task-ledger:gitlab-sync-state`，三向合并基准存 Dexie `sync` 表（键 `base`）。
+2. 手动「立即同步/仅拉取」或 `apply` 安装的 60 秒定时器触发；到期判定基于上次尝试时间与配置频率。
+3. 浏览器直连 GitLab REST API：`GET` 文件（Base64 解码）→ 解析 JSON → 按根任务类型计算范围（命中类型的根任务整棵子树）。
+4. `mergeTasks(baseScope, localScope, remoteScope)` 做字段级三向合并：仅一端修改取修改端，两端同字段冲突默认取远端并记录；修改 vs 删除保留修改版本。
+5. 在单个 Dexie 事务中写回范围内任务（范围内删除 + `bulkPut`），范围外本地任务不动。
+6. 组装提交内容 = 远端范围外任务（原样保留）+ 合并后范围内任务；`PUT` 携带读取时的 `last_commit_id` 乐观锁，并发冲突自动重试最多 3 次。
+7. 成功后基准更新为合并结果；失败保留旧基准，本地合并结果作为未同步修改等待下次同步。
+8. 历史回滚读取指定提交的 JSON，按当前范围只恢复范围内任务，并生成新的回滚提交；共享类型清理按根任务类型删除远端当前文件内容与本地对应根树，需两步确认。
+
 ### 看板与 AI 分析
 
 - 看板：仅取叶子任务 → `buildStats` 汇总 → 生成 ECharts option → 渲染。
@@ -183,10 +210,18 @@ flowchart TB
 | 看板只统计叶子任务 | 父任务为汇总节点，避免重复计数 |
 | 导入两阶段 | 先校验后写入，整批事务保证一致性 |
 | 颜色使用语义 token | 自动适配宿主深浅色主题，避免硬编码颜色 |
-| 数据仅存浏览器 | 无后端依赖，降低部署与安全面 |
+| 数据默认仅存浏览器 | 无后端依赖，降低部署与安全面；仅启用同步后由浏览器直连用户配置的 GitLab |
 | 对话复用宿主会话 | 不引入模型密钥与外部请求；台账摘要与任务明细经宿主配置的模型处理 |
 | 对话上下文分层 + 会话增量 | 全量摘要保证统计口径，相关明细保证点名任务可见，增量避免快照随轮次累积 |
 | 对话写操作需人工确认 | 模型输出视为不可信输入，避免误改或误删本地数据 |
+| 同步直连 GitLab，无中转 | 数据只发往用户配置的仓库，不用后端；三向基准存 Dexie，冲突默认取远端 |
+| 范围按根任务类型整棵同步 | 保证子树完整，避免断链；范围外远端任务原样保留，避免误删他人数据 |
+| 兼容模式（查询参数令牌 + 表单编码） | 前置网关缺少 CORS 预检头时仍可用；仅发简单请求，不触发 OPTIONS |
+| 同步直连 GitLab REST API | 无后端可用，浏览器直连用户配置的仓库；网关 CORS 不允许 `PRIVATE-TOKEN`，统一用 `Authorization: Bearer` |
+| 三向合并基准存 Dexie | 用上次同步结果作为共同祖先，才能区分「本地改」与「远端改」；基准与任务表分离，可单独清理 |
+| 同步范围按根任务类型 | 树结构完整优先：选中类型的根任务整棵同步，避免出现断树；范围外远端保留、本地不动 |
+| 提交使用 `last_commit_id` 乐观锁 | 多人并发写单文件时避免互相覆盖，冲突时重读重试而非强推 |
+| 回滚/清理生成新提交 | 不改写 Git 历史，保留审计轨迹；配合两步确认降低误操作影响 |
 
 ## 外部依赖
 
@@ -206,3 +241,5 @@ flowchart TB
 | `zustand` | 列偏好状态 | 打包进 chunk |
 | `echarts` | 看板图表 | 打包进 chunk |
 | `xlsx` | Excel 导入解析 | 打包进 chunk |
+| GitLab REST API | 读取/提交共享 JSON、历史与回滚 | 用户配置的仓库地址，HTTPS + PAT（兼容模式下令牌走查询参数） |
+| GitLab REST API | 读写共享 JSON、列提交历史、按提交读取快照 | 用户配置的仓库地址；浏览器直连，HTTPS + `Authorization: Bearer <PAT>`，不打包 |

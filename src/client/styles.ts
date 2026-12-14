@@ -94,6 +94,7 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-section { padding: 16px; }
 .tl-section h3 { margin: 0 0 4px; font-size: 14px; }
 .tl-checkbox { width: 16px; height: 16px; cursor: pointer; }
+.tl-field input.tl-checkbox { width: 16px; height: 16px; flex: none; margin: 0; }
 .tl-modal-overlay { position: fixed; inset: 0; z-index: 70; background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 40%, transparent); display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
 .tl-modal { width: min(980px, 100%); max-height: 92vh; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 12px 40px color-mix(in srgb, var(--dsw-alias-bg-overlay) 40%, transparent); }
 .tl-modal-head { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--dsw-alias-border-l1); gap: 8px; }
@@ -186,6 +187,7 @@ table.tl-import-table { border-collapse: separate; border-spacing: 0; font-size:
 .tl-file-action { padding: 0 4px; border: none; background: transparent; color: inherit; font-size: 11px; cursor: pointer; }
 .tl-file-action:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }
 .tl-btn--recording { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.tl-btn--danger { background: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-primary-foreground); border-color: transparent; }
 .tl-msg-files { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .tl-msg-file {
   max-width: 100%; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--dsw-alias-border-l1);
