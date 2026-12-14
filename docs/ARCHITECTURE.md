@@ -87,9 +87,9 @@ flowchart TB
 | `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
 | `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
 | `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载台账 / 提醒 / 同步 / 看板四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
-| `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、高级筛选、行内编辑、批量操作、列偏好 | → db、compute、filter、options、import/export |
+| `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、高级筛选、行内编辑（状态改「已完成」时弹框补填实际完成与工时）、批量操作、列偏好 | → db、compute、filter、options、import/export |
 | `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
-| `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期叶子任务聚合，列宽与列显隐，行内编辑并批量写回 | → db、compute、options、store |
+| `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期 / 本周已完成叶子任务聚合（按计划完成日期升序），列宽与列显隐，行内编辑并批量写回 | → db、compute、options、store |
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
 | `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签与常用人名维护、父节点工时只读汇总） | → compute、options、db |

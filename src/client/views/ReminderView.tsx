@@ -80,15 +80,26 @@ export function ReminderView(props: Props) {
     typeOptions.forEach((option, index) => rank.set(option.code, index));
     return rank;
   }, [typeOptions]);
+  // 默认按计划完成时间升序；同日期再按任务类型顺序 → 任务ID 自然升序。
   const compareTasks = (a: TaskDerived, b: TaskDerived) => {
+    const pa = a.plannedDate || '';
+    const pb = b.plannedDate || '';
+    if (pa !== pb) {
+      if (!pa) return 1;
+      if (!pb) return -1;
+      return pa < pb ? -1 : 1;
+    }
     const ra = typeRank.get(taskTypeCode(a.taskType)) ?? Number.MAX_SAFE_INTEGER;
     const rb = typeRank.get(taskTypeCode(b.taskType)) ?? Number.MAX_SAFE_INTEGER;
     if (ra !== rb) return ra - rb;
     return (a.taskId || '').localeCompare(b.taskId || '', undefined, { numeric: true });
   };
 
-  const { thisWeekRows, nextWeekRows, delayedRows } = useMemo(() => {
-    const empty = { thisWeekRows: [] as TaskDerived[], nextWeekRows: [] as TaskDerived[], delayedRows: [] as TaskDerived[] };
+  const { thisWeekRows, nextWeekRows, delayedRows, doneRows } = useMemo(() => {
+    const empty = {
+      thisWeekRows: [] as TaskDerived[], nextWeekRows: [] as TaskDerived[],
+      delayedRows: [] as TaskDerived[], doneRows: [] as TaskDerived[],
+    };
     const base = parseDate(today);
     if (!base) return empty;
     const monday = mondayOf(base);
@@ -97,13 +108,21 @@ export function ReminderView(props: Props) {
     const nextMonday = shiftDay(monday, 7);
     const nextStart = formatDate(nextMonday);
     const nextEnd = formatDate(shiftDay(nextMonday, 6));
-    const inRange = (r: TaskDerived, start: string, end: string) =>
-      !!r.plannedDate && r.plannedDate >= start && r.plannedDate <= end;
-    const unfinished = derived.filter(r => r.isLeaf && UNFINISHED.includes(r.status));
+    const inRange = (value: string | null, start: string, end: string) =>
+      !!value && value >= start && value <= end;
+    const leaves = derived.filter(r => r.isLeaf);
+    const unfinished = leaves.filter(r => UNFINISHED.includes(r.status));
     return {
-      thisWeekRows: unfinished.filter(r => r.isDelayed !== '是' && inRange(r, thisStart, thisEnd)).sort(compareTasks),
-      nextWeekRows: unfinished.filter(r => r.isDelayed !== '是' && inRange(r, nextStart, nextEnd)).sort(compareTasks),
+      thisWeekRows: unfinished
+        .filter(r => r.isDelayed !== '是' && inRange(r.plannedDate, thisStart, thisEnd))
+        .sort(compareTasks),
+      nextWeekRows: unfinished
+        .filter(r => r.isDelayed !== '是' && inRange(r.plannedDate, nextStart, nextEnd))
+        .sort(compareTasks),
       delayedRows: unfinished.filter(r => r.isDelayed === '是').sort(compareTasks),
+      doneRows: leaves
+        .filter(r => r.status === '已完成' && inRange(r.actualDate, thisStart, thisEnd))
+        .sort(compareTasks),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [derived, today, typeRank]);
@@ -173,7 +192,7 @@ export function ReminderView(props: Props) {
     for (const [id, patch] of dirty) {
       const latest = await db.tasks.get(id);
       if (!latest) continue;
-      if (latest.status === '已完成' || latest.status === '取消') continue;
+      if (latest.status === '取消') continue;
       const writePatch: WritePatch = { ...patch, lastUpdated: today };
       const next = { ...latest, ...writePatch } as TaskDerived;
       const issues = validateTask(next, records, { forId: id });
@@ -189,7 +208,7 @@ export function ReminderView(props: Props) {
     await db.transaction('rw', db.tasks, async () => {
       for (const { id, patch } of toWrite) {
         const latest = await db.tasks.get(id);
-        if (!latest || latest.status === '已完成' || latest.status === '取消') { skipped++; continue; }
+        if (!latest || latest.status === '取消') { skipped++; continue; }
         await db.tasks.update(id, patch);
         committed++;
       }
@@ -259,9 +278,9 @@ export function ReminderView(props: Props) {
 
   const totalWidth = visibleColumns.reduce((sum, id) => sum + widthOf(id), 0);
 
-  const renderSection = (titleKey: string, rows: TaskDerived[], delayed = false) =>
+  const renderSection = (titleKey: string, rows: TaskDerived[], variant?: 'delayed') =>
     React.createElement('div', { className: 'tl-reminder-section', key: titleKey },
-      React.createElement('h4', { className: 'tl-reminder-title' + (delayed ? ' tl-reminder-title--delayed' : '') },
+      React.createElement('h4', { className: 'tl-reminder-title' + (variant === 'delayed' ? ' tl-reminder-title--delayed' : '') },
         t(titleKey),
         React.createElement('span', { className: 'tl-reminder-count' }, tr('reminder.count', { count: String(rows.length) }))),
       React.createElement('div', { className: 'tl-table-wrap' },
@@ -282,7 +301,7 @@ export function ReminderView(props: Props) {
           React.createElement('tbody', null,
             rows.map(r => {
               const d = dirty.get(r.id) ?? {};
-              return React.createElement('tr', { key: r.id, className: 'tl-row' + (delayed ? ' tl-row--delayed' : ''), style: { height: 40 } },
+              return React.createElement('tr', { key: r.id, className: 'tl-row' + (variant === 'delayed' ? ' tl-row--delayed' : ''), style: { height: 40 } },
                 visibleColumns.map(id => React.cloneElement(renderCell(r, id, d), { key: id })));
             }),
             rows.length === 0 && React.createElement('tr', null, React.createElement('td', { className: 'tl-empty', colSpan: Math.max(1, visibleColumns.length) }, t('common.empty'))),
@@ -308,7 +327,8 @@ export function ReminderView(props: Props) {
     React.createElement('div', { className: 'tl-reminder-scroll' },
       renderSection('reminder.thisWeek', thisWeekRows),
       renderSection('reminder.nextWeek', nextWeekRows),
-      renderSection('reminder.delayed', delayedRows, true),
+      renderSection('reminder.delayed', delayedRows, 'delayed'),
+      renderSection('reminder.doneThisWeek', doneRows),
     ),
   );
 }
