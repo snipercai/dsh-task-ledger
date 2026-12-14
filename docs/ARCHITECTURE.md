@@ -28,12 +28,11 @@ flowchart TB
     LEDGER["TaskLedgerView"]
     REMINDER["ReminderView"]
     DASH["DashboardView"]
-    AI["AIAnalysisView"]
     SYNC["SyncView / SyncHistory / SyncCleanup"]
     CHAT["LedgerChatPanel"]
     SYNCAPI["sync.ts / merge.ts"]
     IO["import.ts / export.ts"]
-    COMPUTE["compute.ts / dashboard.ts / ai.ts"]
+    COMPUTE["compute.ts / dashboard.ts"]
     FILTER["filter.ts / views/FilterPanel.tsx"]
     DB["db.ts（Dexie）"]
   end
@@ -57,7 +56,6 @@ flowchart TB
   ROOT --> LEDGER
   ROOT --> REMINDER
   ROOT --> DASH
-  ROOT --> AI
   ROOT --> SYNC
   ROOT --> CHAT
   SYNC --> SYNCAPI
@@ -72,7 +70,6 @@ flowchart TB
   REMINDER --> DB
   LEDGER --> DB
   DASH --> COMPUTE
-  AI --> COMPUTE
   CHAT --> COMPUTE
   CHAT --> DB
   COMPUTE --> DB
@@ -89,12 +86,11 @@ flowchart TB
 | `index.js` | Host 半边入口，当前为空实现 | 无 |
 | `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
 | `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
-| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载台账 / 提醒 / 看板 / AI / 同步五个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
+| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载台账 / 提醒 / 同步 / 看板四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
 | `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、高级筛选、行内编辑、批量操作、列偏好 | → db、compute、filter、options、import/export |
 | `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
 | `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期叶子任务聚合，列宽与列显隐，行内编辑并批量写回 | → db、compute、options、store |
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
-| `views/AIAnalysisView.tsx` | 生成统计 JSON 与提示词，复制或发送到会话 | → ai、compute |
 | `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
 | `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签与常用人名维护、父节点工时只读汇总） | → compute、options、db |
 | `views/TagSelect.tsx` | 任务标签多选控件（台账 / 待办提醒共用） | → types、i18n |
@@ -103,13 +99,13 @@ flowchart TB
 | `views/SyncHistory.tsx` | 版本历史：提交列表、版本预览与下载、恢复确认 | → sync、export |
 | `views/SyncCleanup.tsx` | 共享类型清单、勾选与两步高危确认清理 | → sync |
 | `views/ErrorBoundary.tsx` | 渲染错误边界，避免整块白屏 | → logger |
+| `views/LogViewer.tsx` | 日志在线查看：关键字过滤、增量刷新、导出日志文件 | → logger |
 | `db.ts` | Dexie 表结构、版本迁移（v4 `sync` 基准表）、任务 ID 生成 | → types、compute |
 | `sync.ts` | GitLab 同步：配置/状态、范围计算、REST 调用、三向合并调度、历史回滚、类型清理、自动同步定时器 | → db、merge、types、options、logger |
 | `merge.ts` | 字段级三向合并、冲突模型、任务集合指纹（纯函数） | → types、import（FIELD_ORDER） |
 | `compute.ts` | 日期工具、延期判定、叶子判定、派生（含父节点工时汇总）、校验、建议任务 ID | → types |
 | `filter.ts` | 筛选模型、按字段类型运算符、纯函数求值、条件 localStorage 持久化 | → types、compute |
 | `dashboard.ts` | 叶子任务统计与图表 option 构建 | → types |
-| `ai.ts` | 统计 JSON 与默认提示词生成 | → types |
 | `chat/protocol.ts` | `ledger-actions` 动作块解析与结构校验 | → types |
 | `chat/context.ts` | 全量摘要、相关任务选择、会话增量缓存与提示词组装 | → types、compute、dashboard |
 | `chat/actions.ts` | 任务引用解析、校验计划、单事务执行 | → db、compute、types |
@@ -123,7 +119,7 @@ flowchart TB
 | `store.ts` | Zustand：列宽/显隐偏好（localStorage） | 无 |
 | `hooks.ts` | 实时查询与今日日期 Hook | → db、compute |
 | `i18n.ts` + `locales/` | 中英文词典、`t` 绑定、中文兜底 | 宿主 locale 服务 |
-| `logger.ts` | 环形缓冲日志、全局异常捕获、导出日志 | 无 |
+| `logger.ts` | 环形缓冲日志、全局异常捕获、日志读取与导出 | 无 |
 | `styles.ts` | 组件样式，全部引用 `--dsw-alias-*` | 无 |
 
 依赖原则：视图只依赖数据与纯函数模块；`db.ts` 不依赖视图；`compute.ts`、`dashboard.ts`、`ai.ts` 为纯函数模块，不访问 DOM 与存储。
@@ -173,7 +169,11 @@ flowchart TB
 
 ### 导出
 
-以最终命中集合（快速搜索 ∩ 高级筛选）为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
+工具栏「导出」打开弹窗，选择 CSV 或 JSON 后以最终命中集合（快速搜索 ∩ 高级筛选）为范围，输出 18 列全列 CSV 或完整 JSON，通过 Blob 下载。
+
+### 日志
+
+工具栏「日志」打开在线日志查看弹窗：按关键字过滤（时间、级别、标签、正文、附加信息），每秒增量刷新，可导出 `.log` 文件；渲染崩溃时由错误边界直接导出。
 
 ### GitLab 同步
 
@@ -186,10 +186,9 @@ flowchart TB
 7. 成功后基准更新为合并结果；失败保留旧基准，本地合并结果作为未同步修改等待下次同步。
 8. 历史回滚读取指定提交的 JSON，按当前范围只恢复范围内任务，并生成新的回滚提交；共享类型清理按根任务类型删除远端当前文件内容与本地对应根树，需两步确认。
 
-### 看板与 AI 分析
+### 看板
 
-- 看板：仅取叶子任务 → `buildStats` 汇总 → 生成 ECharts option → 渲染。
-- AI 分析：同样基于叶子任务统计，`buildStatsJson` 生成 JSON，`buildDefaultPrompt` 生成提示词，用户可复制或发送到当前会话。
+仅取叶子任务 → `buildStats` 汇总 → 生成 ECharts option → 渲染。
 
 ### 对话操作
 

@@ -101,6 +101,13 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-modal-body { flex: 1; overflow: auto; padding: 16px 18px; }
 .tl-modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--dsw-alias-border-l1); }
 .tl-modal-foot .tl-btn:first-child { margin-right: auto; }
+.tl-log-list { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; max-height: 62vh; overflow: auto; background: var(--dsw-alias-bg-base); font-family: ui-monospace, monospace; font-size: 11px; }
+.tl-log-line { padding: 4px 8px; border-bottom: 1px solid var(--dsw-alias-border-l1); white-space: pre-wrap; word-break: break-all; line-height: 1.5; }
+.tl-log-line:last-child { border-bottom: none; }
+.tl-log-line--warn { color: var(--dsw-alias-state-warn-primary); }
+.tl-log-line--error { color: var(--dsw-alias-state-error-primary); }
+.tl-log-meta { color: var(--dsw-alias-label-secondary); }
+.tl-log-meta-block { margin: 2px 0 0; white-space: pre-wrap; word-break: break-all; }
 .tl-import-steps { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .tl-import-step { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 .tl-import-step b { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--dsw-alias-bg-layer-2); font-size: 11px; font-weight: 600; }
