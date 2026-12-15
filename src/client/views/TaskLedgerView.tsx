@@ -185,6 +185,8 @@ export function TaskLedgerView(props: Props) {
   const columnVisibility = useTablePrefs(s => s.columnVisibility);
   const setColumnSizing = useTablePrefs(s => s.setColumnSizing);
   const setColumnVisibility = useTablePrefs(s => s.setColumnVisibility);
+  const frozenCount = useTablePrefs(s => s.frozenCount);
+  const setFrozenCount = useTablePrefs(s => s.setFrozenCount);
 
   const childrenMap = useMemo(() => {
     const m = new Map<string, TaskDerived[]>();
@@ -533,7 +535,20 @@ export function TaskLedgerView(props: Props) {
     columnResizeMode: 'onChange',
   });
 
-  const tableWidth = table.getVisibleLeafColumns().reduce((sum, col) => sum + col.getSize(), 0);
+  const visibleLeafColumns = table.getVisibleLeafColumns();
+  const tableWidth = visibleLeafColumns.reduce((sum, col) => sum + col.getSize(), 0);
+  // 横向滚动时冷冻复选框列 + 用户配置的前 N 个可见数据列，其余列在冻结区下方滑动。
+  const selectColumn = visibleLeafColumns.find(col => col.id === '__select');
+  const stickyLeft: Record<string, number> = {};
+  let stickyOffset = 0;
+  if (selectColumn) {
+    stickyLeft[selectColumn.id] = 0;
+    stickyOffset = selectColumn.getSize();
+  }
+  for (const col of visibleLeafColumns.filter(col => col.id !== '__select').slice(0, frozenCount)) {
+    stickyLeft[col.id] = stickyOffset;
+    stickyOffset += col.getSize();
+  }
   const rows = table.getRowModel().rows;
   const parentRef = useRef<HTMLDivElement | null>(null);
   const rowVirtualizer = useVirtualizer({
@@ -625,6 +640,12 @@ export function TaskLedgerView(props: Props) {
     }),
     notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
     showColumns && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+      React.createElement('label', { style: { fontSize: 12, display: 'inline-flex', gap: 6, alignItems: 'center', marginBottom: 8 } },
+        t('columns.frozenCount'),
+        React.createElement('select', {
+          className: 'tl-select', style: { fontSize: 12 }, value: frozenCount,
+          onChange: e => setFrozenCount(Number(e.target.value)),
+        }, [0, 1, 2, 3, 4, 5, 6].map(n => React.createElement('option', { key: n, value: n }, String(n))))),
       React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
         table.getAllLeafColumns().filter(c => c.id !== '__select').map(col => React.createElement('label', { key: col.id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
           React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: col.getIsVisible(), onChange: col.getToggleVisibilityHandler() }),
@@ -644,10 +665,10 @@ export function TaskLedgerView(props: Props) {
             table.getHeaderGroups().map(hg => React.createElement('tr', { key: hg.id },
               hg.headers.map(header => React.createElement('th', {
                 key: header.id,
-                className: 'tl-th' + (header.column.id === 'name' || header.column.id === '__select' ? ' tl-th--sticky' : ''),
+                className: 'tl-th' + (stickyLeft[header.column.id] !== undefined ? ' tl-th--sticky' : ''),
                 style: {
                   width: header.getSize(),
-                  ...(header.column.id === 'name' || header.column.id === '__select' ? { left: header.column.id === 'name' ? 32 : 0 } : {}),
+                  ...(stickyLeft[header.column.id] !== undefined ? { left: stickyLeft[header.column.id] } : {}),
                 },
               }, flexRender(header.column.columnDef.header, header.getContext())))))),
           React.createElement('tbody', null,
@@ -657,10 +678,10 @@ export function TaskLedgerView(props: Props) {
               return React.createElement('tr', { key: row.id, className: rowClass(row.original), style: { height: ROW_HEIGHT } },
                 row.getVisibleCells().map(cell => React.createElement('td', {
                   key: cell.id,
-                  className: 'tl-td' + (cell.column.id === 'name' || cell.column.id === '__select' ? ' tl-td--sticky' : ''),
+                  className: 'tl-td' + (stickyLeft[cell.column.id] !== undefined ? ' tl-td--sticky' : ''),
                   style: {
                     width: cell.column.getSize(),
-                    ...(cell.column.id === 'name' || cell.column.id === '__select' ? { left: cell.column.id === 'name' ? 32 : 0 } : {}),
+                    ...(stickyLeft[cell.column.id] !== undefined ? { left: stickyLeft[cell.column.id] } : {}),
                   },
                 }, flexRender(cell.column.columnDef.cell, cell.getContext()))));
             }),

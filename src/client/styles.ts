@@ -31,7 +31,7 @@ export const CSS = `
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-size: 12px;
 }
 .tl-table-wrap { flex: 1; overflow: auto; position: relative; }
-table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; table-layout: fixed; min-width: 100%; }
+table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; table-layout: fixed; }
 .tl-th {
   position: sticky; top: 0; z-index: 3; background: var(--dsw-alias-bg-layer-1);
   border-bottom: 1px solid var(--dsw-alias-border-l2); border-right: 1px solid var(--dsw-alias-border-l1);
