@@ -146,12 +146,21 @@ export function ReminderView(props: Props) {
   const columnVisibility = useTablePrefs(s => s.columnVisibility);
   const setColumnSizing = useTablePrefs(s => s.setColumnSizing);
   const setColumnVisibility = useTablePrefs(s => s.setColumnVisibility);
+  const frozenCount = useTablePrefs(s => s.reminderFrozenCount);
+  const setFrozenCount = useTablePrefs(s => s.setReminderFrozenCount);
   const [showColumns, setShowColumns] = useState(false);
 
   const widthOf = (id: ReminderColumnId): number => columnSizing[PREF_PREFIX + id] ?? DEFAULT_WIDTHS[id];
   const isVisible = (id: ReminderColumnId): boolean =>
     columnVisibility[PREF_PREFIX + id] ?? id !== 'lastUpdated';
   const visibleColumns = COLUMNS.filter(id => isVisible(id));
+  // 横向滚动时冷冻用户配置的前 N 个可见列，其余列在冻结区下方滑动。
+  const stickyLeft: Partial<Record<ReminderColumnId, number>> = {};
+  let stickyOffset = 0;
+  for (const id of visibleColumns.slice(0, frozenCount)) {
+    stickyLeft[id] = stickyOffset;
+    stickyOffset += widthOf(id);
+  }
   const toggleColumn = (id: ReminderColumnId) => {
     const next = !isVisible(id);
     setColumnVisibility(prev => ({ ...prev, [PREF_PREFIX + id]: next }));
@@ -298,7 +307,11 @@ export function ReminderView(props: Props) {
             visibleColumns.map(id => React.createElement('col', { key: id, style: { width: widthOf(id) } }))),
           React.createElement('thead', null,
             React.createElement('tr', null,
-              visibleColumns.map(id => React.createElement('th', { key: id, className: 'tl-th' },
+              visibleColumns.map(id => React.createElement('th', {
+                key: id,
+                className: 'tl-th' + (stickyLeft[id] !== undefined ? ' tl-th--sticky' : ''),
+                style: stickyLeft[id] !== undefined ? { left: stickyLeft[id] } : undefined,
+              },
                 columnLabel(id),
                 React.createElement('span', {
                   style: {
@@ -311,7 +324,17 @@ export function ReminderView(props: Props) {
             rows.map(r => {
               const d = dirty.get(r.id) ?? {};
               return React.createElement('tr', { key: r.id, className: 'tl-row' + (variant === 'delayed' ? ' tl-row--delayed' : ''), style: { height: 40 } },
-                visibleColumns.map(id => React.cloneElement(renderCell(r, id, d), { key: id })));
+                visibleColumns.map(id => {
+                  const cell = renderCell(r, id, d);
+                  const left = stickyLeft[id];
+                  return left === undefined
+                    ? React.cloneElement(cell, { key: id })
+                    : React.cloneElement(cell, {
+                        key: id,
+                        className: cell.props.className + ' tl-td--sticky',
+                        style: { ...cell.props.style, left },
+                      });
+                }));
             }),
             rows.length === 0 && React.createElement('tr', null, React.createElement('td', { className: 'tl-empty', colSpan: Math.max(1, visibleColumns.length) }, t('common.empty'))),
           ),
@@ -328,6 +351,12 @@ export function ReminderView(props: Props) {
       React.createElement('button', { className: 'tl-btn tl-btn--primary', disabled: dirty.size === 0, onClick: commit }, t('reminder.commit')),
     ),
     showColumns && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+      React.createElement('label', { style: { fontSize: 12, display: 'inline-flex', gap: 6, alignItems: 'center', marginBottom: 8 } },
+        t('columns.frozenCount'),
+        React.createElement('select', {
+          className: 'tl-select', style: { fontSize: 12 }, value: frozenCount,
+          onChange: e => setFrozenCount(Number(e.target.value)),
+        }, [0, 1, 2, 3, 4, 5, 6].map(n => React.createElement('option', { key: n, value: n }, String(n))))),
       React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
         COLUMNS.map(id => React.createElement('label', { key: id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
           React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: isVisible(id), onChange: () => toggleColumn(id) }),

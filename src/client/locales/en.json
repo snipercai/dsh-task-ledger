@@ -30,6 +30,7 @@
   "columns.taskTag": "Task tag",
   "columns.isLeaf": "Leaf task",
   "columns.lastUpdated": "Last updated",
+  "columns.frozenCount": "Frozen columns",
   "actions.add": "Add task",
   "actions.addChild": "Add child",
   "actions.edit": "Edit",
