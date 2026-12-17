@@ -152,6 +152,7 @@
   "reminder.delayed": "Overdue & unfinished",
   "reminder.doneThisWeek": "Completed this week",
   "reminder.count": "{count} item(s)",
+  "reminder.workloadTotal": "Total workload {hours} h",
   "dashboard.title": "Dashboard",
   "dashboard.leafOnly": "Leaf tasks only",
   "dashboard.unassigned": "Unassigned",

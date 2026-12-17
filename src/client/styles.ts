@@ -32,6 +32,12 @@ export const CSS = `
 }
 .tl-page { display: flex; flex-direction: column; overflow: hidden; }
 .tl-table-wrap { flex: 1; overflow: auto; position: relative; }
+.tl-table-wrap.tl-table-wrap--scroll-x { overflow-x: scroll; scrollbar-color: var(--dsw-alias-border-l2) var(--dsw-alias-bg-layer-1); }
+.tl-table-wrap--scroll-x::-webkit-scrollbar { width: 10px; height: 10px; }
+.tl-table-wrap--scroll-x::-webkit-scrollbar-track { background: var(--dsw-alias-bg-layer-1); border-top: 1px solid var(--dsw-alias-border-l1); }
+.tl-table-wrap--scroll-x::-webkit-scrollbar-thumb { background: var(--dsw-alias-border-l2); border-radius: 5px; border: 2px solid var(--dsw-alias-bg-layer-1); }
+.tl-table-wrap--scroll-x::-webkit-scrollbar-thumb:hover { background: var(--dsw-alias-label-secondary); }
+.tl-resize-guide { position: fixed; width: 0; border-left: 1px solid var(--dsw-alias-brand-primary); pointer-events: none; z-index: 100; }
 table.tl-table { border-collapse: separate; border-spacing: 0; font-size: var(--tl-font-size, 12px); table-layout: fixed; }
 .tl-table .tl-select, .tl-table .tl-input, .tl-table .tl-cell-input { font-size: var(--tl-font-size, 12px); }
 .tl-th {
@@ -40,7 +46,6 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: var(--
   text-align: left; padding: 6px 8px; box-sizing: border-box;
   color: var(--dsw-alias-label-secondary); font-weight: 600; white-space: nowrap;
 }
-.tl-th:last-child { border-right: none; }
 .tl-sort-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 16px; height: 16px; padding: 0; border: none; border-radius: 3px;
@@ -86,7 +91,18 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: var(--
 .tl-tone--warn { background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, transparent); color: var(--dsw-alias-state-warn-primary); }
 .tl-tone--cancel { background: transparent; border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
 .tl-select--pill { width: auto; max-width: 100%; border-radius: 999px; padding: 3px 10px; }
-.tl-tag-select { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 24px; overflow: hidden; white-space: nowrap; cursor: pointer; }
+.tl-tag-select {
+  --tl-tag-font-size: calc(var(--tl-font-size, 12px) * 0.82);
+  --tl-tag-chip-height: calc(var(--tl-tag-font-size) + 6px);
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center;
+  gap: 2px 4px; width: 100%; cursor: pointer;
+  max-height: min(calc(var(--tl-row-height, 40px) - 2px), calc(var(--tl-tag-chip-height) * 2 + 2px));
+  overflow: hidden;
+}
+.tl-tag-select .tl-chip {
+  height: var(--tl-tag-chip-height); padding: 0 4px; border-radius: 4px;
+  font-size: var(--tl-tag-font-size); line-height: calc(var(--tl-tag-font-size) + 4px);
+}
 .tl-tag-menu {
   position: fixed; z-index: 80; max-height: 240px; overflow: auto; padding: 4px;
   display: flex; flex-direction: column; gap: 2px;

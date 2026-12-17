@@ -8,6 +8,7 @@ import { useTablePrefs } from '../store';
 import { statusTone, taskTypeCode, taskTypeLabel, TASK_STATUSES, type TaskDerived, type TaskStatus } from '../types';
 import { PageSettingsModal } from './PageSettingsModal';
 import { TagSelect } from './TagSelect';
+import { ResizeGuide, useResizeGuide } from './ResizeGuide';
 
 interface Props { t: Translate }
 
@@ -195,6 +196,7 @@ export function ReminderView(props: Props) {
   const onResizeStart = (id: ReminderColumnId, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    beginResizeGuide(e);
     const startX = e.clientX;
     const startWidth = widthOf(id);
     const onMove = (ev: MouseEvent) => {
@@ -210,6 +212,7 @@ export function ReminderView(props: Props) {
   };
 
   const [dirty, setDirty] = useState<Map<string, DirtyPatch>>(new Map());
+  const { guide: resizeGuide, begin: beginResizeGuide } = useResizeGuide();
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
 
   const setField = <K extends keyof DirtyPatch>(id: string, field: K, value: DirtyPatch[K]) => {
@@ -324,11 +327,15 @@ export function ReminderView(props: Props) {
 
   const renderSection = (titleKey: string, sectionKey: SectionKey, rows: TaskDerived[], variant?: 'delayed') => {
     const sort = sectionSort[sectionKey];
+    const totalWorkload = rows.reduce((sum, r) => sum + (r.workload ?? 0), 0);
     return React.createElement('div', { className: 'tl-reminder-section', key: titleKey },
       React.createElement('h4', { className: 'tl-reminder-title' + (variant === 'delayed' ? ' tl-reminder-title--delayed' : '') },
         t(titleKey),
-        React.createElement('span', { className: 'tl-reminder-count' }, tr('reminder.count', { count: String(rows.length) }))),
-      React.createElement('div', { className: 'tl-table-wrap' },
+        React.createElement('span', { className: 'tl-reminder-count' }, tr('reminder.count', { count: String(rows.length) })),
+        sectionKey === 'doneThisWeek' && React.createElement('span', { className: 'tl-reminder-count' },
+          tr('reminder.workloadTotal', { hours: Math.round(totalWorkload * 100) / 100 }))),
+      React.createElement('div', { className: 'tl-table-wrap tl-table-wrap--scroll-x' },
+        React.createElement('div', { style: { width: totalWidth + 240, minWidth: '100%' } },
         React.createElement('table', { className: 'tl-table', style: { width: totalWidth } },
           React.createElement('colgroup', null,
             visibleColumns.map(id => React.createElement('col', { key: id, style: { width: widthOf(id) } }))),
@@ -378,6 +385,7 @@ export function ReminderView(props: Props) {
             rows.length === 0 && React.createElement('tr', null, React.createElement('td', { className: 'tl-empty', colSpan: Math.max(1, visibleColumns.length) }, t('common.empty'))),
           ),
         ),
+        ),
       ),
     );
   };
@@ -425,5 +433,6 @@ export function ReminderView(props: Props) {
       onResetTypeOrder: resetTypeOrder,
       onClose: () => setShowPageSettings(false),
     }),
+    React.createElement(ResizeGuide, { guide: resizeGuide }),
   );
 }

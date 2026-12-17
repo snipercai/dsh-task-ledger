@@ -152,6 +152,7 @@
   "reminder.delayed": "已延期未完成",
   "reminder.doneThisWeek": "本周已完成",
   "reminder.count": "{count} 项",
+  "reminder.workloadTotal": "工时总计 {hours} 小时",
   "dashboard.title": "看板",
   "dashboard.leafOnly": "仅统计叶子任务",
   "dashboard.unassigned": "未分配",

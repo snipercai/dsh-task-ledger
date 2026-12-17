@@ -17,6 +17,7 @@ import { LogViewer } from './LogViewer';
 import { PageSettingsModal } from './PageSettingsModal';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TagSelect } from './TagSelect';
+import { ResizeGuide, useResizeGuide } from './ResizeGuide';
 
 /** 纯文本展示列：行内编辑，但不套常显控件描边。 */
 const PLAIN_COLUMNS: ColumnId[] = ['taskId', 'name', 'owner', 'coOwner'];
@@ -152,6 +153,7 @@ export function TaskLedgerView(props: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [completeDialog, setCompleteDialog] = useState<{ id: string; actualDate: string; workload: string; isLeaf: boolean; error?: string } | null>(null);
+  const { guide: resizeGuide, begin: beginResizeGuide } = useResizeGuide();
   const [showFilter, setShowFilter] = useState(false);
   const [filter, setFilter] = useState<FilterGroup>(() => loadFilter());
   const updateFilter = (next: FilterGroup) => { setFilter(next); saveFilter(next); };
@@ -434,7 +436,10 @@ export function TaskLedgerView(props: Props) {
           }, plannedSort === 'asc' ? '▲' : plannedSort === 'desc' ? '▼' : '⇅'),
           // 手柄覆盖右侧内边距并压住分隔线，贴近边框悬停即可触发调整样式。
           React.createElement('div', {
-            onMouseDown: info.header.getResizeHandler(),
+            onMouseDown: (e: React.MouseEvent) => {
+              beginResizeGuide(e);
+              info.header.getResizeHandler()(e as any);
+            },
             onTouchStart: info.header.getResizeHandler(),
             style: { position: 'absolute', top: 0, bottom: 0, right: -4, width: 12, cursor: 'col-resize' },
           })),
@@ -547,7 +552,7 @@ export function TaskLedgerView(props: Props) {
       }));
     }
     return defs;
-  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, tagOptions, headerMinSize, depthMap, plannedSort]);
+  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, tagOptions, headerMinSize, depthMap, plannedSort, beginResizeGuide]);
 
   const table = useReactTable({
     data: roots,
@@ -682,8 +687,8 @@ export function TaskLedgerView(props: Props) {
         tags: tagOptions,
       }),
       notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
-      React.createElement('div', { className: 'tl-table-wrap', ref: parentRef },
-        React.createElement('div', { style: { height: totalSize, position: 'relative', minWidth: '100%' } },
+      React.createElement('div', { className: 'tl-table-wrap tl-table-wrap--scroll-x', ref: parentRef },
+        React.createElement('div', { style: { height: totalSize, position: 'relative', width: tableWidth + 240, minWidth: '100%' } },
           React.createElement('table', { className: 'tl-table', style: { width: tableWidth } },
             React.createElement('thead', null,
               table.getHeaderGroups().map(hg => React.createElement('tr', { key: hg.id },
@@ -784,6 +789,7 @@ export function TaskLedgerView(props: Props) {
           React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: () => doExport('csv') }, t('export.csv')),
           React.createElement('button', { className: 'tl-btn', onClick: () => doExport('json') }, t('export.json'))))),
     logOpen && React.createElement(LogViewer, { t, onClose: () => setLogOpen(false) }),
+    React.createElement(ResizeGuide, { guide: resizeGuide }),
   );
 }
 
