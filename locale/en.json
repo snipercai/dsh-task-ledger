@@ -2,6 +2,6 @@
   "meta": {
     "title": "Task Ledger",
     "description": "Left-sidebar task ledger panel: 18-field tree, advanced filters, task reminders, dashboard, GitLab team sync (shared JSON, three-way merge, history rollback) and in-panel chat assistant with voice, model selection, attachments and skill suggestions, stored in IndexedDB.",
-    "detail": "docs/DETAIL.md"
+    "detail": "docs/requirements/functional-requirements.md"
   }
 }
