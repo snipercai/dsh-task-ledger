@@ -23,6 +23,8 @@ const PLAIN_COLUMNS: ColumnId[] = ['taskId', 'name', 'owner', 'coOwner'];
 const columnHelper = createColumnHelper<TaskDerived>();
 /** 表头最小宽度 = 文案宽度 + 左右内边距 16 + 拖拽柄 6 + 右边框 1。 */
 const HEADER_CHROME_WIDTH = 23;
+/** 计划完成列头的排序图标占位宽度。 */
+const SORT_ICON_WIDTH = 16;
 
 /** 测量表头文案宽度，保证列宽不小于表头本身。 */
 function measureHeaderWidth(label: string): number {
@@ -132,7 +134,9 @@ export function TaskLedgerView(props: Props) {
   const taskTypeOptions = useMemo(() => allTaskTypes(records), [records]);
   const headerMinSize = useMemo(() => {
     const map: Record<string, number> = { __select: 32 };
-    for (const colId of COLUMN_IDS) map[colId] = measureHeaderWidth(t(`columns.${colId}`));
+    for (const colId of COLUMN_IDS) {
+      map[colId] = measureHeaderWidth(t(`columns.${colId}`)) + (colId === 'plannedDate' ? SORT_ICON_WIDTH : 0);
+    }
     return map;
   }, [t]);
 
@@ -143,6 +147,7 @@ export function TaskLedgerView(props: Props) {
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [showColumns, setShowColumns] = useState(false);
   const [showTypeOrder, setShowTypeOrder] = useState(false);
+  const [plannedSort, setPlannedSort] = useState<'none' | 'asc' | 'desc'>('none');
   const [typeOrder, setTypeOrder] = useState<string[]>(() => getTaskTypeOrder());
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -167,6 +172,20 @@ export function TaskLedgerView(props: Props) {
     if (ra !== rb) return ra - rb;
     return (a.taskId || '').localeCompare(b.taskId || '', undefined, { numeric: true });
   }, [typeRank]);
+  // 计划完成排序生效时优先按计划完成比较（空值始终排在最后），相同再按任务类型顺序 → 任务ID。
+  const sortComparator = useCallback((a: TaskDerived, b: TaskDerived) => {
+    if (plannedSort !== 'none') {
+      const pa = a.plannedDate || '';
+      const pb = b.plannedDate || '';
+      if (pa !== pb) {
+        if (!pa) return 1;
+        if (!pb) return -1;
+        const cmp = pa < pb ? -1 : 1;
+        return plannedSort === 'asc' ? cmp : -cmp;
+      }
+    }
+    return compareTasks(a, b);
+  }, [plannedSort, compareTasks]);
   const moveType = (code: string, delta: number) => {
     const list = orderedTypes.map(option => option.code);
     const at = list.indexOf(code);
@@ -196,9 +215,9 @@ export function TaskLedgerView(props: Props) {
       list.push(r);
       m.set(r.parentId, list);
     }
-    for (const list of m.values()) list.sort(compareTasks);
+    for (const list of m.values()) list.sort(sortComparator);
     return m;
-  }, [derived, compareTasks]);
+  }, [derived, sortComparator]);
 
   const quickHitSet = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -259,8 +278,8 @@ export function TaskLedgerView(props: Props) {
       if (!r.parentId) return true;
       if (!idSet.has(r.parentId)) return true; // 悬空上级：作为根渲染并标红
       return visibleIds ? !visibleIds.has(r.parentId) : false;
-    }).sort(compareTasks);
-  }, [derived, visibleIds, idSet, compareTasks]);
+    }).sort(sortComparator);
+  }, [derived, visibleIds, idSet, sortComparator]);
 
   const filteredChildren = useMemo(() => {
     if (!visibleIds) return childrenMap;
@@ -403,6 +422,14 @@ export function TaskLedgerView(props: Props) {
         id: colId,
         header: info => React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
           React.createElement('span', { style: { flex: 1 } }, t(`columns.${colId}`)),
+          colId === 'plannedDate' && React.createElement('button', {
+            className: 'tl-sort-btn' + (plannedSort !== 'none' ? ' tl-sort-btn--active' : ''),
+            title: t('sort.cycle'),
+            onClick: (e: React.MouseEvent) => {
+              e.stopPropagation();
+              setPlannedSort(prev => prev === 'none' ? 'asc' : prev === 'asc' ? 'desc' : 'none');
+            },
+          }, plannedSort === 'asc' ? '▲' : plannedSort === 'desc' ? '▼' : '⇅'),
           // 手柄覆盖右侧内边距并压住分隔线，贴近边框悬停即可触发调整样式。
           React.createElement('div', {
             onMouseDown: info.header.getResizeHandler(),
@@ -518,7 +545,7 @@ export function TaskLedgerView(props: Props) {
       }));
     }
     return defs;
-  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, tagOptions, headerMinSize, depthMap]);
+  }, [t, selected, idSet, filteredChildren, today, records, selectableIds, hitSet, taskTypeOptions, tagOptions, headerMinSize, depthMap, plannedSort]);
 
   const table = useReactTable({
     data: roots,

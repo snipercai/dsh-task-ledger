@@ -34,7 +34,6 @@
 | 功能规格与实施记录 | `docs/design/specs/` |
 | 重要技术决策记录（ADR） | [docs/decisions/README.md](../decisions/README.md) |
 | 测试状态与测试文档 | [docs/testing/README.md](../testing/README.md)、[tests/README.md](../../tests/README.md) |
-| 团队研发指南 | [docs/development/vibe-coding-guideline.md](../development/vibe-coding-guideline.md) |
 | 开发与验证笔记 | [docs/development/dev-notes.md](../development/dev-notes.md) |
 
 ## 3. 项目文档组织

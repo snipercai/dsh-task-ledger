@@ -49,6 +49,7 @@
   "typeOrder.reset": "Reset",
   "typeOrder.moveUp": "Move up",
   "typeOrder.moveDown": "Move down",
+  "sort.cycle": "Sort by planned date: click to cycle ascending / descending / off",
   "common.cancel": "Cancel",
   "common.confirm": "Confirm",
   "common.save": "Save",

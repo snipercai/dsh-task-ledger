@@ -10,7 +10,6 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| [vibe-coding-guideline.md](vibe-coding-guideline.md) | 平台 SRE 团队 Vibe Coding 研发指南（v2.5）：AI 工具配置、项目工程配置、协作与 CI/CD 规范背景 |
 | [dev-notes.md](dev-notes.md) | 开发与迭代笔记：关键变更的实现验证记录、待人工回归项与遗留事项（原根目录 `DevNotes.md`） |
 
 ## 3. 文件组织与命名
