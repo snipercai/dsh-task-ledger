@@ -95,6 +95,7 @@ flowchart TB
 | `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
 | `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签与常用人名维护、父节点工时只读汇总） | → compute、options、db |
 | `views/TagSelect.tsx` | 任务标签多选控件（台账 / 待办提醒共用，菜单通过 portal 挂载到 body） | → types、i18n |
+| `views/ResizeGuide.tsx` | 列宽拖拽提示线（Hook + body portal 垂直参考线，台账 / 待办提醒共用） | 无 |
 | `views/ImportDialog.tsx` | 导入向导：字段映射、预览、错误提示 | → import |
 | `views/SyncView.tsx` | 同步主界面：连接配置、范围、频率、状态、结果与冲突列表 | → sync、merge、db |
 | `views/SyncHistory.tsx` | 版本历史：提交列表、版本预览与下载、恢复确认 | → sync、export |
