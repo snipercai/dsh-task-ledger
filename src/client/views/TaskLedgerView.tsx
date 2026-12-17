@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createColumnHelper, flexRender, getCoreRowModel, getExpandedRowModel, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { db } from '../db';
@@ -17,7 +17,6 @@ import { LogViewer } from './LogViewer';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TagSelect } from './TagSelect';
 
-const ROW_HEIGHT = 40;
 /** 纯文本展示列：行内编辑，但不套常显控件描边。 */
 const PLAIN_COLUMNS: ColumnId[] = ['taskId', 'name', 'owner', 'coOwner'];
 const columnHelper = createColumnHelper<TaskDerived>();
@@ -145,8 +144,7 @@ export function TaskLedgerView(props: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [drawer, setDrawer] = useState<{ mode: 'create' | 'edit'; parentId?: string | null; presetTaskType?: string | null; initial?: TaskDerived | null } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
-  const [showColumns, setShowColumns] = useState(false);
-  const [showTypeOrder, setShowTypeOrder] = useState(false);
+  const [showPageSettings, setShowPageSettings] = useState(false);
   const [plannedSort, setPlannedSort] = useState<'none' | 'asc' | 'desc'>('none');
   const [typeOrder, setTypeOrder] = useState<string[]>(() => getTaskTypeOrder());
   const [importOpen, setImportOpen] = useState(false);
@@ -206,6 +204,12 @@ export function TaskLedgerView(props: Props) {
   const setColumnVisibility = useTablePrefs(s => s.setColumnVisibility);
   const frozenCount = useTablePrefs(s => s.frozenCount);
   const setFrozenCount = useTablePrefs(s => s.setFrozenCount);
+  const fontSize = useTablePrefs(s => s.fontSize);
+  const rowHeight = useTablePrefs(s => s.rowHeight);
+  const pageZoom = useTablePrefs(s => s.pageZoom);
+  const setFontSize = useTablePrefs(s => s.setFontSize);
+  const setRowHeight = useTablePrefs(s => s.setRowHeight);
+  const setPageZoom = useTablePrefs(s => s.setPageZoom);
 
   const childrenMap = useMemo(() => {
     const m = new Map<string, TaskDerived[]>();
@@ -581,9 +585,14 @@ export function TaskLedgerView(props: Props) {
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 16,
   });
+  // 行高变化时清空已缓存的行尺寸，让虚拟列表按新行高重新布局。
+  useEffect(() => {
+    rowVirtualizer.measure();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowHeight]);
 
   const doDelete = () => {
     if (activeSelected.size === 0) return;
@@ -634,90 +643,132 @@ export function TaskLedgerView(props: Props) {
   const virtualItems = rowVirtualizer.getVirtualItems();
   const totalSize = rowVirtualizer.getTotalSize();
 
-  return React.createElement('div', { className: 'tl-root' },
-    React.createElement('div', { className: 'tl-toolbar' },
-      React.createElement('input', { className: 'tl-input', placeholder: t('filter.placeholder'), value: search, onChange: e => setSearch(e.target.value), style: { width: 220 } }),
-      React.createElement('button', {
-        className: 'tl-btn' + (showFilter ? ' tl-btn--active' : ''),
-        onClick: () => setShowFilter(v => !v),
-      }, t('actions.filter'), validFilterCount > 0 && React.createElement('span', { className: 'tl-filter-badge' }, String(validFilterCount))),
-      React.createElement('button', { className: 'tl-btn', onClick: () => { setExpanded({}); } }, t('actions.collapseAll')),
-      React.createElement('button', { className: 'tl-btn', onClick: () => { const all: Record<string, boolean> = {}; records.forEach(r => { if (childrenMap.has(r.id)) all[r.id] = true; }); setExpanded(all); } }, t('actions.expandAll')),
-      React.createElement('div', { className: 'tl-grow' }),
-      React.createElement('button', { className: 'tl-btn', onClick: () => setShowColumns(v => !v) }, t('actions.columns')),
-      React.createElement('button', {
-        className: 'tl-btn' + (showTypeOrder ? ' tl-btn--active' : ''),
-        onClick: () => setShowTypeOrder(v => !v),
-      }, t('actions.typeOrder')),
-      React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: doDelete }, t('actions.delete')),
-      React.createElement('button', { className: 'tl-btn', onClick: () => setExportOpen(true) }, t('actions.export')),
-      React.createElement('button', { className: 'tl-btn', onClick: openImport }, t('actions.import')),
-      React.createElement('button', { className: 'tl-btn', onClick: () => setLogOpen(true) }, t('log.title')),
-      React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: () => setDrawer({ mode: 'create', parentId: null }) }, t('actions.add')),
-    ),
-    showFilter && React.createElement(FilterPanel, {
-      t,
-      filter,
-      onChange: updateFilter,
-      onClose: () => setShowFilter(false),
-      matchCount: hitSet ? hitSet.size : derived.length,
-      total: derived.length,
-      taskTypes: taskTypeOptions,
-      tags: tagOptions,
+  const settingRange = (
+    labelKey: string,
+    value: number,
+    min: number,
+    max: number,
+    step: number,
+    format: (v: number) => string,
+    onChange: (v: number) => void,
+  ) => React.createElement('label', { className: 'tl-settings-field' },
+    React.createElement('span', null, t(labelKey)),
+    React.createElement('input', {
+      type: 'range', className: 'tl-range', min, max, step, value,
+      onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(Number(e.target.value)),
     }),
-    notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
-    showColumns && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-      React.createElement('label', { style: { fontSize: 12, display: 'inline-flex', gap: 6, alignItems: 'center', marginBottom: 8 } },
-        t('columns.frozenCount'),
-        React.createElement('select', {
-          className: 'tl-select', style: { fontSize: 12 }, value: frozenCount,
-          onChange: e => setFrozenCount(Number(e.target.value)),
-        }, [0, 1, 2, 3, 4, 5, 6].map(n => React.createElement('option', { key: n, value: n }, String(n))))),
-      React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
-        table.getAllLeafColumns().filter(c => c.id !== '__select').map(col => React.createElement('label', { key: col.id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
-          React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: col.getIsVisible(), onChange: col.getToggleVisibilityHandler() }),
-          t(`columns.${col.id}`))))),
-    showTypeOrder && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-      React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, fontSize: 12, opacity: 0.75 } },
-        React.createElement('span', { className: 'tl-grow' }, t('typeOrder.hint')),
-        React.createElement('button', { className: 'tl-btn', style: { padding: '0 8px', fontSize: 12 }, onClick: resetTypeOrder }, t('typeOrder.reset'))),
-      orderedTypes.map((option, index) => React.createElement('div', { key: option.code, style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 0', fontSize: 12 } },
-        React.createElement('span', { style: { flex: 1 } }, option.name === option.code ? option.code : `${option.name}（${option.code}）`),
-        React.createElement('button', { className: 'tl-btn', disabled: index === 0, title: t('typeOrder.moveUp'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, -1) }, '↑'),
-        React.createElement('button', { className: 'tl-btn', disabled: index === orderedTypes.length - 1, title: t('typeOrder.moveDown'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, 1) }, '↓')))),
-    React.createElement('div', { className: 'tl-table-wrap', ref: parentRef },
-      React.createElement('div', { style: { height: totalSize, position: 'relative', minWidth: '100%' } },
-        React.createElement('table', { className: 'tl-table', style: { width: tableWidth } },
-          React.createElement('thead', null,
-            table.getHeaderGroups().map(hg => React.createElement('tr', { key: hg.id },
-              hg.headers.map(header => React.createElement('th', {
-                key: header.id,
-                className: 'tl-th' + (stickyLeft[header.column.id] !== undefined ? ' tl-th--sticky' : ''),
-                style: {
-                  width: header.getSize(),
-                  ...(stickyLeft[header.column.id] !== undefined ? { left: stickyLeft[header.column.id] } : {}),
-                },
-              }, flexRender(header.column.columnDef.header, header.getContext())))))),
-          React.createElement('tbody', null,
-            virtualItems.length > 0 && React.createElement('tr', { style: { height: virtualItems[0].start } }),
-            virtualItems.map(vi => {
-              const row = rows[vi.index];
-              return React.createElement('tr', { key: row.id, className: rowClass(row.original), style: { height: ROW_HEIGHT } },
-                row.getVisibleCells().map(cell => React.createElement('td', {
-                  key: cell.id,
-                  className: 'tl-td' + (stickyLeft[cell.column.id] !== undefined ? ' tl-td--sticky' : ''),
+    React.createElement('span', { className: 'tl-settings-value' }, format(value)));
+
+  // 页面缩放通过 CSS zoom 作用于内容区；弹窗与抽屉在缩放容器之外，保持正常视口定位。
+  const pageStyle = {
+    zoom: pageZoom,
+    width: '100%',
+    height: '100%',
+    '--tl-font-size': `${fontSize}px`,
+    '--tl-row-height': `${rowHeight}px`,
+  } as React.CSSProperties;
+
+  return React.createElement('div', { className: 'tl-root' },
+    React.createElement('div', { className: 'tl-page', style: pageStyle },
+      React.createElement('div', { className: 'tl-toolbar' },
+        React.createElement('input', { className: 'tl-input', placeholder: t('filter.placeholder'), value: search, onChange: e => setSearch(e.target.value), style: { width: 220 } }),
+        React.createElement('button', {
+          className: 'tl-btn' + (showFilter ? ' tl-btn--active' : ''),
+          onClick: () => setShowFilter(v => !v),
+        }, t('actions.filter'), validFilterCount > 0 && React.createElement('span', { className: 'tl-filter-badge' }, String(validFilterCount))),
+        React.createElement('button', { className: 'tl-btn', onClick: () => { setExpanded({}); } }, t('actions.collapseAll')),
+        React.createElement('button', { className: 'tl-btn', onClick: () => { const all: Record<string, boolean> = {}; records.forEach(r => { if (childrenMap.has(r.id)) all[r.id] = true; }); setExpanded(all); } }, t('actions.expandAll')),
+        React.createElement('div', { className: 'tl-grow' }),
+        React.createElement('button', {
+          className: 'tl-btn' + (showPageSettings ? ' tl-btn--active' : ''),
+          onClick: () => setShowPageSettings(v => !v),
+        }, t('actions.pageSettings')),
+        React.createElement('button', { className: 'tl-btn', disabled: activeSelected.size === 0, onClick: doDelete }, t('actions.delete')),
+        React.createElement('button', { className: 'tl-btn', onClick: () => setExportOpen(true) }, t('actions.export')),
+        React.createElement('button', { className: 'tl-btn', onClick: openImport }, t('actions.import')),
+        React.createElement('button', { className: 'tl-btn', onClick: () => setLogOpen(true) }, t('log.title')),
+        React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: () => setDrawer({ mode: 'create', parentId: null }) }, t('actions.add')),
+      ),
+      showFilter && React.createElement(FilterPanel, {
+        t,
+        filter,
+        onChange: updateFilter,
+        onClose: () => setShowFilter(false),
+        matchCount: hitSet ? hitSet.size : derived.length,
+        total: derived.length,
+        taskTypes: taskTypeOptions,
+        tags: tagOptions,
+      }),
+      notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
+      React.createElement('div', { className: 'tl-table-wrap', ref: parentRef },
+        React.createElement('div', { style: { height: totalSize, position: 'relative', minWidth: '100%' } },
+          React.createElement('table', { className: 'tl-table', style: { width: tableWidth } },
+            React.createElement('thead', null,
+              table.getHeaderGroups().map(hg => React.createElement('tr', { key: hg.id },
+                hg.headers.map(header => React.createElement('th', {
+                  key: header.id,
+                  className: 'tl-th' + (stickyLeft[header.column.id] !== undefined ? ' tl-th--sticky' : ''),
                   style: {
-                    width: cell.column.getSize(),
-                    ...(stickyLeft[cell.column.id] !== undefined ? { left: stickyLeft[cell.column.id] } : {}),
+                    width: header.getSize(),
+                    ...(stickyLeft[header.column.id] !== undefined ? { left: stickyLeft[header.column.id] } : {}),
                   },
-                }, flexRender(cell.column.columnDef.cell, cell.getContext()))));
-            }),
-            virtualItems.length > 0 && React.createElement('tr', { style: { height: Math.max(0, totalSize - virtualItems[virtualItems.length - 1].end) } }),
+                }, flexRender(header.column.columnDef.header, header.getContext())))))),
+            React.createElement('tbody', null,
+              virtualItems.length > 0 && React.createElement('tr', { style: { height: virtualItems[0].start } }),
+              virtualItems.map(vi => {
+                const row = rows[vi.index];
+                return React.createElement('tr', { key: row.id, className: rowClass(row.original), style: { height: rowHeight } },
+                  row.getVisibleCells().map(cell => React.createElement('td', {
+                    key: cell.id,
+                    className: 'tl-td' + (stickyLeft[cell.column.id] !== undefined ? ' tl-td--sticky' : ''),
+                    style: {
+                      width: cell.column.getSize(),
+                      ...(stickyLeft[cell.column.id] !== undefined ? { left: stickyLeft[cell.column.id] } : {}),
+                    },
+                  }, flexRender(cell.column.columnDef.cell, cell.getContext()))));
+              }),
+              virtualItems.length > 0 && React.createElement('tr', { style: { height: Math.max(0, totalSize - virtualItems[virtualItems.length - 1].end) } }),
+            ),
           ),
         ),
+        rows.length === 0 && React.createElement('div', { className: 'tl-empty' }, t('common.empty')),
       ),
-      rows.length === 0 && React.createElement('div', { className: 'tl-empty' }, t('common.empty')),
     ),
+    showPageSettings && React.createElement('div', { className: 'tl-modal-overlay' },
+      React.createElement('div', { className: 'tl-modal', style: { width: 'min(640px, 100%)' } },
+        React.createElement('div', { className: 'tl-modal-head' },
+          React.createElement('strong', null, t('pageSettings.title'))),
+        React.createElement('div', { className: 'tl-modal-body' },
+          React.createElement('div', { className: 'tl-settings-group' },
+            React.createElement('div', { className: 'tl-settings-title' }, t('pageSettings.display')),
+            React.createElement('div', { className: 'tl-settings-grid' },
+              settingRange('pageSettings.fontSize', fontSize, 8, 18, 1, v => `${v}px`, setFontSize),
+              settingRange('pageSettings.rowHeight', rowHeight, 28, 80, 1, v => `${v}px`, setRowHeight),
+              settingRange('pageSettings.pageZoom', Math.round(pageZoom * 100), 20, 200, 5, v => `${v}%`, v => setPageZoom(v / 100)))),
+          React.createElement('div', { className: 'tl-settings-group' },
+            React.createElement('div', { className: 'tl-settings-title' }, t('pageSettings.columns')),
+            React.createElement('label', { className: 'tl-settings-field', style: { marginBottom: 8 } },
+              t('columns.frozenCount'),
+              React.createElement('select', {
+                className: 'tl-select', value: frozenCount,
+                onChange: e => setFrozenCount(Number(e.target.value)),
+              }, [0, 1, 2, 3, 4, 5, 6].map(n => React.createElement('option', { key: n, value: n }, String(n))))),
+            React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
+              table.getAllLeafColumns().filter(c => c.id !== '__select').map(col => React.createElement('label', { key: col.id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
+                React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: col.getIsVisible(), onChange: col.getToggleVisibilityHandler() }),
+                t(`columns.${col.id}`))))),
+          React.createElement('div', { className: 'tl-settings-group' },
+            React.createElement('div', { className: 'tl-settings-title', style: { display: 'flex', alignItems: 'center', gap: 8 } },
+              React.createElement('span', { style: { flex: 1 } }, t('pageSettings.typeOrder')),
+              React.createElement('button', { className: 'tl-btn', style: { padding: '0 8px', fontSize: 12, fontWeight: 400 }, onClick: resetTypeOrder }, t('typeOrder.reset'))),
+            React.createElement('div', { className: 'tl-hint', style: { padding: '0 0 6px' } }, t('typeOrder.hint')),
+            React.createElement('div', { style: { maxHeight: 240, overflow: 'auto' } },
+              orderedTypes.map((option, index) => React.createElement('div', { key: option.code, style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 0', fontSize: 12 } },
+                React.createElement('span', { style: { flex: 1 } }, option.name === option.code ? option.code : `${option.name}（${option.code}）`),
+                React.createElement('button', { className: 'tl-btn', disabled: index === 0, title: t('typeOrder.moveUp'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, -1) }, '↑'),
+                React.createElement('button', { className: 'tl-btn', disabled: index === orderedTypes.length - 1, title: t('typeOrder.moveDown'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, 1) }, '↓')))))),
+        React.createElement('div', { className: 'tl-modal-foot' },
+          React.createElement('button', { className: 'tl-btn', onClick: () => setShowPageSettings(false) }, t('common.close'))))),
     drawer && React.createElement(TaskDetailDrawer, {
       t,
       mode: drawer.mode,

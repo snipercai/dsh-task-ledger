@@ -30,8 +30,10 @@ export const CSS = `
   padding: 5px 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px;
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-size: 12px;
 }
+.tl-page { display: flex; flex-direction: column; overflow: hidden; }
 .tl-table-wrap { flex: 1; overflow: auto; position: relative; }
-table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; table-layout: fixed; }
+table.tl-table { border-collapse: separate; border-spacing: 0; font-size: var(--tl-font-size, 12px); table-layout: fixed; }
+.tl-table .tl-select, .tl-table .tl-input, .tl-table .tl-cell-input { font-size: var(--tl-font-size, 12px); }
 .tl-th {
   position: sticky; top: 0; z-index: 3; background: var(--dsw-alias-bg-layer-1);
   border-bottom: 1px solid var(--dsw-alias-border-l2); border-right: 1px solid var(--dsw-alias-border-l1);
@@ -48,7 +50,7 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-sort-btn:hover { opacity: 1; background: var(--dsw-alias-bg-layer-2); }
 .tl-sort-btn--active { opacity: 1; color: var(--dsw-alias-brand-primary); }
 .tl-th--sticky { position: sticky; left: 0; z-index: 5; background: var(--dsw-alias-bg-layer-1); }
-.tl-row { --tl-row-bg: var(--dsw-alias-bg-base); background: var(--tl-row-bg); height: 40px; }
+.tl-row { --tl-row-bg: var(--dsw-alias-bg-base); background: var(--tl-row-bg); height: var(--tl-row-height, 40px); }
 .tl-row:hover { background: var(--dsw-alias-bg-layer-1); }
 .tl-row--delayed { --tl-row-bg: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, var(--dsw-alias-bg-base)); }
 .tl-row--paused { --tl-row-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, var(--dsw-alias-bg-base)); }
@@ -56,7 +58,7 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-row--selected .tl-td:first-child { border-left: 1px solid var(--dsw-alias-brand-primary); }
 .tl-row--selected .tl-td:last-child { border-right: 1px solid var(--dsw-alias-brand-primary); }
 .tl-row--ancestor { opacity: .72; }
-.tl-td { border-bottom: 1px solid var(--dsw-alias-border-l1); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 40px; box-sizing: border-box; vertical-align: middle; }
+.tl-td { border-bottom: 1px solid var(--dsw-alias-border-l1); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: var(--tl-row-height, 40px); box-sizing: border-box; vertical-align: middle; }
 .tl-td--sticky { position: sticky; left: 0; z-index: 2; background: var(--tl-row-bg, var(--dsw-alias-bg-base)); }
 .tl-row:hover .tl-td--sticky { background: var(--dsw-alias-bg-layer-1); }
 .tl-cell--error { color: var(--dsw-alias-state-error-primary); }
@@ -65,18 +67,18 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .tl-expand { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; cursor: pointer; margin-right: 2px; color: var(--dsw-alias-label-secondary); }
 .tl-cell-edit {
   display: flex; align-items: center; width: calc(100% + 8px); margin: 0 -4px; padding: 0 4px;
-  box-sizing: border-box; height: 26px; min-width: 0; overflow: hidden; cursor: text;
+  box-sizing: border-box; height: min(calc(var(--tl-font-size, 12px) + 14px), calc(var(--tl-row-height, 40px) - 4px)); min-width: 0; overflow: hidden; cursor: text;
   border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; background: var(--dsw-alias-bg-layer-1);
 }
 .tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0 4px; }
 .tl-cell-edit--plain { border: none; background: transparent; }
-.tl-cell-input { width: 100%; min-width: 60px; padding: 3px 4px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px; }
+.tl-cell-input { width: 100%; min-width: 60px; padding: 3px 4px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: var(--tl-font-size, 12px); }
 .tl-cell-select { width: 100%; box-sizing: border-box; }
 .tl-chip {
-  display: inline-flex; align-items: center; flex: none; max-width: 100%; height: 24px; padding: 0 6px;
+  display: inline-flex; align-items: center; flex: none; max-width: 100%; height: calc(var(--tl-font-size, 12px) + 12px); padding: 0 6px;
   border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; box-sizing: border-box;
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary);
-  font-size: 12px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--tl-font-size, 12px); line-height: calc(var(--tl-font-size, 12px) + 10px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .tl-tone--neutral { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
 .tl-tone--brand { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 32%, transparent); color: var(--dsw-alias-brand-primary); }
@@ -283,6 +285,13 @@ table.tl-import-table { border-collapse: separate; border-spacing: 0; font-size:
   border-radius: 8px; background: var(--dsw-alias-brand-primary);
   color: var(--dsw-alias-label-primary-foreground); font-size: 10px;
 }
+.tl-settings-group { margin-bottom: 16px; }
+.tl-settings-group:last-child { margin-bottom: 0; }
+.tl-settings-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--dsw-alias-label-primary); }
+.tl-settings-grid { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.tl-settings-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.tl-range { width: 120px; accent-color: var(--dsw-alias-brand-primary); }
+.tl-settings-value { min-width: 40px; color: var(--dsw-alias-label-primary); }
 .tl-reminder-scroll { flex: 1; overflow: auto; }
 .tl-reminder-section { border-bottom: 1px solid var(--dsw-alias-border-l1); }
 .tl-reminder-title {

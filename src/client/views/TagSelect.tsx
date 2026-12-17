@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { tr } from '../i18n';
 import { joinTaskTags, splitTaskTags } from '../types';
 
@@ -80,7 +81,8 @@ export function TagSelect(props: TagSelectProps) {
     }, tags.length
       ? tags.map(tag => React.createElement('span', { key: tag, className: 'tl-chip' }, tag))
       : (placeholder ?? '\u00A0')),
-    open && rect && React.createElement('div', {
+    // 菜单挂载到 body，避免被表格滚动容器裁剪，也不受页面缩放影响。
+    open && rect && createPortal(React.createElement('div', {
       ref: menuRef,
       className: 'tl-tag-menu',
       style: { left: rect.left, top: rect.top, width: rect.width },
@@ -93,5 +95,6 @@ export function TagSelect(props: TagSelectProps) {
               onChange: () => toggleTag(tag),
             }),
             React.createElement('span', null, tag)))),
+    document.body),
   );
 }
