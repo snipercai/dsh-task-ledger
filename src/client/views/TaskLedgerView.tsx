@@ -14,6 +14,7 @@ import { exportCsv, exportJson } from '../export';
 import { FilterPanel } from './FilterPanel';
 import { ImportDialog } from './ImportDialog';
 import { LogViewer } from './LogViewer';
+import { PageSettingsModal } from './PageSettingsModal';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TagSelect } from './TagSelect';
 
@@ -207,9 +208,6 @@ export function TaskLedgerView(props: Props) {
   const fontSize = useTablePrefs(s => s.fontSize);
   const rowHeight = useTablePrefs(s => s.rowHeight);
   const pageZoom = useTablePrefs(s => s.pageZoom);
-  const setFontSize = useTablePrefs(s => s.setFontSize);
-  const setRowHeight = useTablePrefs(s => s.setRowHeight);
-  const setPageZoom = useTablePrefs(s => s.setPageZoom);
 
   const childrenMap = useMemo(() => {
     const m = new Map<string, TaskDerived[]>();
@@ -643,22 +641,6 @@ export function TaskLedgerView(props: Props) {
   const virtualItems = rowVirtualizer.getVirtualItems();
   const totalSize = rowVirtualizer.getTotalSize();
 
-  const settingRange = (
-    labelKey: string,
-    value: number,
-    min: number,
-    max: number,
-    step: number,
-    format: (v: number) => string,
-    onChange: (v: number) => void,
-  ) => React.createElement('label', { className: 'tl-settings-field' },
-    React.createElement('span', null, t(labelKey)),
-    React.createElement('input', {
-      type: 'range', className: 'tl-range', min, max, step, value,
-      onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(Number(e.target.value)),
-    }),
-    React.createElement('span', { className: 'tl-settings-value' }, format(value)));
-
   // 页面缩放通过 CSS zoom 作用于内容区；弹窗与抽屉在缩放容器之外，保持正常视口定位。
   const pageStyle = {
     zoom: pageZoom,
@@ -734,41 +716,21 @@ export function TaskLedgerView(props: Props) {
         rows.length === 0 && React.createElement('div', { className: 'tl-empty' }, t('common.empty')),
       ),
     ),
-    showPageSettings && React.createElement('div', { className: 'tl-modal-overlay' },
-      React.createElement('div', { className: 'tl-modal', style: { width: 'min(640px, 100%)' } },
-        React.createElement('div', { className: 'tl-modal-head' },
-          React.createElement('strong', null, t('pageSettings.title'))),
-        React.createElement('div', { className: 'tl-modal-body' },
-          React.createElement('div', { className: 'tl-settings-group' },
-            React.createElement('div', { className: 'tl-settings-title' }, t('pageSettings.display')),
-            React.createElement('div', { className: 'tl-settings-grid' },
-              settingRange('pageSettings.fontSize', fontSize, 8, 18, 1, v => `${v}px`, setFontSize),
-              settingRange('pageSettings.rowHeight', rowHeight, 28, 80, 1, v => `${v}px`, setRowHeight),
-              settingRange('pageSettings.pageZoom', Math.round(pageZoom * 100), 20, 200, 5, v => `${v}%`, v => setPageZoom(v / 100)))),
-          React.createElement('div', { className: 'tl-settings-group' },
-            React.createElement('div', { className: 'tl-settings-title' }, t('pageSettings.columns')),
-            React.createElement('label', { className: 'tl-settings-field', style: { marginBottom: 8 } },
-              t('columns.frozenCount'),
-              React.createElement('select', {
-                className: 'tl-select', value: frozenCount,
-                onChange: e => setFrozenCount(Number(e.target.value)),
-              }, [0, 1, 2, 3, 4, 5, 6].map(n => React.createElement('option', { key: n, value: n }, String(n))))),
-            React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
-              table.getAllLeafColumns().filter(c => c.id !== '__select').map(col => React.createElement('label', { key: col.id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
-                React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: col.getIsVisible(), onChange: col.getToggleVisibilityHandler() }),
-                t(`columns.${col.id}`))))),
-          React.createElement('div', { className: 'tl-settings-group' },
-            React.createElement('div', { className: 'tl-settings-title', style: { display: 'flex', alignItems: 'center', gap: 8 } },
-              React.createElement('span', { style: { flex: 1 } }, t('pageSettings.typeOrder')),
-              React.createElement('button', { className: 'tl-btn', style: { padding: '0 8px', fontSize: 12, fontWeight: 400 }, onClick: resetTypeOrder }, t('typeOrder.reset'))),
-            React.createElement('div', { className: 'tl-hint', style: { padding: '0 0 6px' } }, t('typeOrder.hint')),
-            React.createElement('div', { style: { maxHeight: 240, overflow: 'auto' } },
-              orderedTypes.map((option, index) => React.createElement('div', { key: option.code, style: { display: 'flex', alignItems: 'center', gap: 6, padding: '2px 0', fontSize: 12 } },
-                React.createElement('span', { style: { flex: 1 } }, option.name === option.code ? option.code : `${option.name}（${option.code}）`),
-                React.createElement('button', { className: 'tl-btn', disabled: index === 0, title: t('typeOrder.moveUp'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, -1) }, '↑'),
-                React.createElement('button', { className: 'tl-btn', disabled: index === orderedTypes.length - 1, title: t('typeOrder.moveDown'), style: { padding: '0 8px', fontSize: 12 }, onClick: () => moveType(option.code, 1) }, '↓')))))),
-        React.createElement('div', { className: 'tl-modal-foot' },
-          React.createElement('button', { className: 'tl-btn', onClick: () => setShowPageSettings(false) }, t('common.close'))))),
+    showPageSettings && React.createElement(PageSettingsModal, {
+      t,
+      columns: table.getAllLeafColumns().filter(c => c.id !== '__select').map(col => ({
+        id: col.id,
+        label: t(`columns.${col.id}`),
+        visible: col.getIsVisible(),
+        onToggle: () => col.toggleVisibility(),
+      })),
+      frozenCount,
+      onFrozenCountChange: setFrozenCount,
+      typeOptions: orderedTypes,
+      onMoveType: moveType,
+      onResetTypeOrder: resetTypeOrder,
+      onClose: () => setShowPageSettings(false),
+    }),
     drawer && React.createElement(TaskDetailDrawer, {
       t,
       mode: drawer.mode,

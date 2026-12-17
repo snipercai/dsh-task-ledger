@@ -3,9 +3,10 @@ import { db } from '../db';
 import { deriveAll, parseDate, validateTask } from '../compute';
 import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
-import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes } from '../options';
+import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes, saveTaskTypeOrder } from '../options';
 import { useTablePrefs } from '../store';
 import { statusTone, taskTypeCode, taskTypeLabel, TASK_STATUSES, type TaskDerived, type TaskStatus } from '../types';
+import { PageSettingsModal } from './PageSettingsModal';
 import { TagSelect } from './TagSelect';
 
 interface Props { t: Translate }
@@ -73,7 +74,21 @@ export function ReminderView(props: Props) {
   const derived = useMemo(() => deriveAll(records, today), [records, today]);
 
   // 与任务台账一致：任务类型顺序 → 任务ID 自然升序。
-  const typeOptions = useMemo(() => orderTaskTypes(allTaskTypes(records), getTaskTypeOrder()), [records]);
+  const [typeOrder, setTypeOrder] = useState<string[]>(() => getTaskTypeOrder());
+  const typeOptions = useMemo(() => orderTaskTypes(allTaskTypes(records), typeOrder), [records, typeOrder]);
+  const moveType = (code: string, delta: number) => {
+    const list = typeOptions.map(option => option.code);
+    const at = list.indexOf(code);
+    const to = at + delta;
+    if (at < 0 || to < 0 || to >= list.length) return;
+    [list[at], list[to]] = [list[to], list[at]];
+    saveTaskTypeOrder(list);
+    setTypeOrder(list);
+  };
+  const resetTypeOrder = () => {
+    saveTaskTypeOrder([]);
+    setTypeOrder([]);
+  };
   const tagOptions = useMemo(() => allTaskTags(records), [records]);
   const typeRank = useMemo(() => {
     const rank = new Map<string, number>();
@@ -156,7 +171,10 @@ export function ReminderView(props: Props) {
   const setColumnVisibility = useTablePrefs(s => s.setColumnVisibility);
   const frozenCount = useTablePrefs(s => s.reminderFrozenCount);
   const setFrozenCount = useTablePrefs(s => s.setReminderFrozenCount);
-  const [showColumns, setShowColumns] = useState(false);
+  const fontSize = useTablePrefs(s => s.fontSize);
+  const rowHeight = useTablePrefs(s => s.rowHeight);
+  const pageZoom = useTablePrefs(s => s.pageZoom);
+  const [showPageSettings, setShowPageSettings] = useState(false);
 
   const widthOf = (id: ReminderColumnId): number => columnSizing[PREF_PREFIX + id] ?? DEFAULT_WIDTHS[id];
   const isVisible = (id: ReminderColumnId): boolean =>
@@ -344,7 +362,7 @@ export function ReminderView(props: Props) {
           React.createElement('tbody', null,
             rows.map(r => {
               const d = dirty.get(r.id) ?? {};
-              return React.createElement('tr', { key: r.id, className: 'tl-row' + (variant === 'delayed' ? ' tl-row--delayed' : ''), style: { height: 40 } },
+              return React.createElement('tr', { key: r.id, className: 'tl-row' + (variant === 'delayed' ? ' tl-row--delayed' : ''), style: { height: rowHeight } },
                 visibleColumns.map(id => {
                   const cell = renderCell(r, id, d);
                   const left = stickyLeft[id];
@@ -364,31 +382,48 @@ export function ReminderView(props: Props) {
     );
   };
 
+  const pageStyle = {
+    zoom: pageZoom,
+    width: '100%',
+    height: '100%',
+    '--tl-font-size': `${fontSize}px`,
+    '--tl-row-height': `${rowHeight}px`,
+  } as React.CSSProperties;
+
   return React.createElement('div', { className: 'tl-root' },
-    React.createElement('div', { className: 'tl-toolbar' },
-      React.createElement('div', { className: 'tl-grow' }),
-      React.createElement('span', { className: 'tl-hint' }, t('reminder.scope')),
-      React.createElement('span', { className: 'tl-hint' }, dirty.size > 0 ? tr('reminder.dirty', { count: String(dirty.size) }) : ''),
-      React.createElement('button', { className: 'tl-btn' + (showColumns ? ' tl-btn--active' : ''), onClick: () => setShowColumns(v => !v) }, t('actions.columns')),
-      React.createElement('button', { className: 'tl-btn tl-btn--primary', disabled: dirty.size === 0, onClick: commit }, t('reminder.commit')),
+    React.createElement('div', { className: 'tl-page', style: pageStyle },
+      React.createElement('div', { className: 'tl-toolbar' },
+        React.createElement('div', { className: 'tl-grow' }),
+        React.createElement('span', { className: 'tl-hint' }, t('reminder.scope')),
+        React.createElement('span', { className: 'tl-hint' }, dirty.size > 0 ? tr('reminder.dirty', { count: String(dirty.size) }) : ''),
+        React.createElement('button', {
+          className: 'tl-btn' + (showPageSettings ? ' tl-btn--active' : ''),
+          onClick: () => setShowPageSettings(v => !v),
+        }, t('actions.pageSettings')),
+        React.createElement('button', { className: 'tl-btn tl-btn--primary', disabled: dirty.size === 0, onClick: commit }, t('reminder.commit')),
+      ),
+      notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
+      React.createElement('div', { className: 'tl-reminder-scroll' },
+        renderSection('reminder.thisWeek', 'thisWeek', thisWeekRows),
+        renderSection('reminder.nextWeek', 'nextWeek', nextWeekRows),
+        renderSection('reminder.delayed', 'delayed', delayedRows, 'delayed'),
+        renderSection('reminder.doneThisWeek', 'doneThisWeek', doneRows),
+      ),
     ),
-    showColumns && React.createElement('div', { className: 'tl-section', style: { padding: '8px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-      React.createElement('label', { style: { fontSize: 12, display: 'inline-flex', gap: 6, alignItems: 'center', marginBottom: 8 } },
-        t('columns.frozenCount'),
-        React.createElement('select', {
-          className: 'tl-select', style: { fontSize: 12 }, value: frozenCount,
-          onChange: e => setFrozenCount(Number(e.target.value)),
-        }, [0, 1, 2, 3, 4, 5, 6].map(n => React.createElement('option', { key: n, value: n }, String(n))))),
-      React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } },
-        COLUMNS.map(id => React.createElement('label', { key: id, style: { fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' } },
-          React.createElement('input', { type: 'checkbox', className: 'tl-checkbox', checked: isVisible(id), onChange: () => toggleColumn(id) }),
-          columnLabel(id))))),
-    notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
-    React.createElement('div', { className: 'tl-reminder-scroll' },
-      renderSection('reminder.thisWeek', 'thisWeek', thisWeekRows),
-      renderSection('reminder.nextWeek', 'nextWeek', nextWeekRows),
-      renderSection('reminder.delayed', 'delayed', delayedRows, 'delayed'),
-      renderSection('reminder.doneThisWeek', 'doneThisWeek', doneRows),
-    ),
+    showPageSettings && React.createElement(PageSettingsModal, {
+      t,
+      columns: COLUMNS.map(id => ({
+        id,
+        label: columnLabel(id),
+        visible: isVisible(id),
+        onToggle: () => toggleColumn(id),
+      })),
+      frozenCount,
+      onFrozenCountChange: setFrozenCount,
+      typeOptions,
+      onMoveType: moveType,
+      onResetTypeOrder: resetTypeOrder,
+      onClose: () => setShowPageSettings(false),
+    }),
   );
 }
