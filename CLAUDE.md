@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-本文件是 AI 进入本项目的上下文入口。只记录必须每次加载的信息，详细规范见 `docs/`。
+本文件是 Claude Code 的项目上下文入口，只记录必须每次加载的项目信息与关键约定。AI 研发规范权威位置见 [AGENTS.md](AGENTS.md) 与 [docs/ai/README.md](docs/ai/README.md)；详细架构、功能与安全文档见 [docs/README.md](docs/README.md)。
 
 ## 项目速览
 
@@ -36,7 +36,7 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
   - `db.ts`：Dexie 表结构与版本迁移（v4 新增 `sync` 基准表）
   - `sync.ts`：GitLab 同步配置/状态、范围计算、API、三向合并调度、历史回滚、共享类型清理
   - `merge.ts`：任务字段级三向合并、冲突模型与集合指纹
-  - `compute.ts` / `dashboard.ts` / `ai.ts`：派生字段、统计、提示词
+  - `compute.ts` / `dashboard.ts`：派生字段、统计
   - `filter.ts`：高级筛选模型、按字段类型运算符、纯函数求值与 localStorage 持久化
   - `import.ts` / `export.ts`：CSV/JSON/Excel 两阶段导入与导出
   - `i18n.ts` + `locales/`：中英文词典
@@ -77,8 +77,14 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 
 ## 规则引用
 
+- AI 指令入口：`AGENTS.md`
+- AI 研发规范（权威）：`docs/ai/README.md`
+- 文档索引：`docs/README.md`
 - 贡献流程、分支与提交规范：`CONTRIBUTING.md`
-- 架构与模块依赖：`docs/ARCHITECTURE.md`
-- 安全红线：`docs/SECURITY.md`
-- 功能与使用说明：`docs/DETAIL.md`
-- 团队研发指南：`docs/vibe-coding-guideline.md`
+- 架构与模块依赖：`docs/design/architecture.md`
+- 安全红线：`docs/design/security.md`
+- 功能与使用说明：`docs/requirements/functional-requirements.md`
+- 技术决策记录：`docs/decisions/README.md`
+- 功能规格：`docs/design/specs/README.md`
+- 测试说明：`docs/testing/README.md`、`tests/README.md`
+- 团队研发指南：`docs/development/vibe-coding-guideline.md`

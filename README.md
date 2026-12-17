@@ -9,6 +9,12 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 - Dexie 4（IndexedDB）、Zustand 5、TanStack Table/Virtual、ECharts 5、xlsx 0.18
 - pnpm 管理依赖
 
+## 环境要求
+
+- DeepSeek Harness 宿主，`peerDependencies` 要求 `@deepseek-ai/dsh >= 0.2.2-rc.5`
+- Node.js >= 18.0.0（`esbuild` 0.24.x 声明 `engines.node >= 18`；`build.mjs` 使用 ESM 与顶层 `await`）
+- pnpm >= 10.26.0（`pnpm-lock.yaml` 为 `lockfileVersion 9.0`，且 `pnpm-workspace.yaml` 使用了 pnpm v10.26.0 引入的 `allowBuilds` 字段）
+
 ## 安装
 
 在 Harness 的 **Plugins** → **Add plugin** 中安装本目录，或使用 `dsh plugin add <本目录>`。
@@ -41,15 +47,31 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 .
 ├── index.js                # Host 半边入口
 ├── cordis.patch.yml        # 插件注入清单
+├── build.mjs               # esbuild 构建脚本
 ├── src/client/             # 客户端源码（index.ts、views、chat、db、compute、sync 等）
 │   ├── sync.ts             # GitLab 同步：配置、API、范围、调度、历史/回滚/清理
 │   ├── merge.ts            # 三向合并与任务指纹
 │   └── views/Sync*.tsx     # 同步 / 历史 / 清理界面
 ├── locale/                 # 插件市场展示元数据（zh/en）
 ├── lib/client.js           # 构建产物（随仓库提交）
-├── build.mjs               # esbuild 构建脚本
-└── docs/                   # 架构、安全与功能说明
+├── docs/                   # 项目文档（索引见 docs/README.md）
+│   ├── requirements/       # 功能与使用说明
+│   ├── design/             # 架构、安全设计、specs 功能规格
+│   ├── development/        # 团队研发指南、开发与验证笔记
+│   ├── testing/            # 测试说明（自动化测试尚未接入）
+│   ├── decisions/          # 技术决策记录（ADR）
+│   └── ai/                 # AI 研发规范
+├── tests/                  # 自动化测试目录（当前仅目录说明）
+├── AGENTS.md               # AI 指令入口（指向 docs/ai/ 权威规范）
+├── CLAUDE.md               # Claude Code 上下文入口与项目关键约定
+├── CONTRIBUTING.md         # 贡献流程、分支与提交规范
+├── CHANGELOG.md            # 版本变更记录
+├── .github/                # GitHub Issue / PR 模板
+├── .gitlab/                # GitLab Issue / MR 模板
+└── .trae/                  # 本地 AI 工具过程文档（已被 .gitignore 忽略，不入库）
 ```
+
+目录职责与文档体系见 [docs/README.md](docs/README.md)。仓库当前未配置自动化测试、lint 与 typecheck 脚本，代码改动后至少执行构建并在 Harness 中人工验证受影响路径。
 
 ## 构建
 
@@ -70,9 +92,16 @@ git push gitlab main:main
 
 ## 相关文档
 
+- [AI 指令入口](AGENTS.md)
+- [项目上下文与关键约定](CLAUDE.md)
+- [文档索引](docs/README.md)
+- [AI 研发规范](docs/ai/README.md)
 - [贡献指南](CONTRIBUTING.md)
-- [系统架构](docs/ARCHITECTURE.md)
-- [安全策略](docs/SECURITY.md)
-- [功能说明](docs/DETAIL.md)
+- [系统架构](docs/design/architecture.md)
+- [安全策略](docs/design/security.md)
+- [功能说明](docs/requirements/functional-requirements.md)
+- [技术决策记录](docs/decisions/README.md)
+- [功能规格](docs/design/specs/README.md)
+- [测试说明](docs/testing/README.md)
 - [变更记录](CHANGELOG.md)
-- [研发指南](docs/vibe-coding-guideline.md)
+- [研发指南](docs/development/vibe-coding-guideline.md)

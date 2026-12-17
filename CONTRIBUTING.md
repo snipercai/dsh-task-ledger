@@ -61,7 +61,7 @@
 
 1. 从 main 创建功能分支
 2. 开发完成后执行 `node build.mjs`，确认构建通过
-3. 创建 PR，填写 PR 模板中的必填项
+3. 创建 PR/MR，按平台填写模板（GitHub 见 `.github/`，GitLab 见 `.gitlab/`）中的必填项
 4. 至少一位团队成员审查通过后方可合并
 5. 使用 Squash Merge 合并到 main，保持提交历史整洁
 6. 合并后删除功能分支
@@ -95,3 +95,18 @@ PR 标题格式：`<type>(<scope>): <description>`（与提交信息规范一致
 - Bug 修复需说明复现步骤与修复后的验证结果
 
 后续引入测试框架时，需同步更新本文档并接入 CI。
+
+## 文档更新
+
+代码变更涉及功能、模块职责、接口/数据结构、配置项或构建方式时，同步更新相关文档并检查文档引用是否有效：
+
+- 项目入口与结构：[README.md](README.md)
+- 项目上下文与关键约定：[CLAUDE.md](CLAUDE.md)
+- 架构、功能、安全、决策记录、测试说明与 AI 规范：[docs/README.md](docs/README.md)
+- 自动化测试目录现状与约定：[tests/README.md](tests/README.md)
+- 版本变更记录：[CHANGELOG.md](CHANGELOG.md)（遵循 [Keep a Changelog](https://keepachangelog.com/)）
+- 插件市场元数据：`locale/zh.json`、`locale/en.json`
+
+## AI 辅助开发
+
+项目支持使用 AI 编程工具参与开发。AI 研发行为的权威规范位于 [docs/ai/README.md](docs/ai/README.md)，AI 指令入口为 [AGENTS.md](AGENTS.md)（Claude Code 另见 [CLAUDE.md](CLAUDE.md)）。使用 AI 生成或修改代码时，提交者仍需对结果负责：自行审查代码、执行构建与人工验证，并确保文档同步更新。

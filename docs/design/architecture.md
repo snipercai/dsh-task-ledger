@@ -199,6 +199,8 @@ flowchart TB
 
 ## 关键设计决策
 
+重大决策的背景、约束与取舍记录在 [docs/decisions/](../decisions/README.md)（ADRs）；下表为速查摘要。
+
 | 决策 | 原因 |
 | ---- | ---- |
 | 客户端单 chunk + 外部模块 | DSH 通过 `__ModuleLoader__` 加载插件；React/cordis 由宿主提供，避免双实例 |
