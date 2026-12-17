@@ -39,6 +39,14 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: 12px; 
   color: var(--dsw-alias-label-secondary); font-weight: 600; white-space: nowrap;
 }
 .tl-th:last-child { border-right: none; }
+.tl-sort-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; border: none; border-radius: 3px;
+  background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer;
+  font-size: 10px; line-height: 1; opacity: .55;
+}
+.tl-sort-btn:hover { opacity: 1; background: var(--dsw-alias-bg-layer-2); }
+.tl-sort-btn--active { opacity: 1; color: var(--dsw-alias-brand-primary); }
 .tl-th--sticky { position: sticky; left: 0; z-index: 5; background: var(--dsw-alias-bg-layer-1); }
 .tl-row { --tl-row-bg: var(--dsw-alias-bg-base); background: var(--tl-row-bg); height: 40px; }
 .tl-row:hover { background: var(--dsw-alias-bg-layer-1); }

@@ -87,9 +87,9 @@ flowchart TB
 | `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
 | `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
 | `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载台账 / 提醒 / 同步 / 看板四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
-| `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、高级筛选、行内编辑（状态改「已完成」时弹框补填实际完成与工时）、批量操作、列偏好与冻结列 | → db、compute、filter、options、import/export |
+| `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、计划完成列头排序、高级筛选、行内编辑（状态改「已完成」时弹框补填实际完成与工时）、批量操作、列偏好与冻结列 | → db、compute、filter、options、import/export |
 | `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
-| `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期 / 本周已完成叶子任务聚合（按计划完成日期升序），列宽、列显隐与冻结列数，行内编辑并批量写回 | → db、compute、options、store |
+| `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期 / 本周已完成叶子任务聚合（默认按计划完成日期升序，各分区列头排序独立），列宽、列显隐与冻结列数，行内编辑并批量写回 | → db、compute、options、store |
 | `views/DashboardView.tsx` | 看板：指标卡与 ECharts 图表 | → dashboard、compute |
 | `views/LedgerChatPanel.tsx` | 底部对话区：会话复用、事件流投影、消息渲染、语音/模型/附件输入、确认弹窗 | → chat、db、compute |
 | `views/TaskDetailDrawer.tsx` | 完整字段编辑抽屉（含标签与常用人名维护、父节点工时只读汇总） | → compute、options、db |
@@ -146,6 +146,7 @@ flowchart TB
 1. `options.ts` 提供默认类型顺序（按类型名称）与用户自定义顺序（localStorage `dsh-task-ledger:task-type-order`，按类型编码保存）。
 2. `orderTaskTypes` 依次按「用户保存顺序 → 默认名称顺序 → 其余选项」生成类型优先级；新任务类型自动补到末尾。
 3. `TaskLedgerView` 把优先级映射为 `typeRank`，对根任务与各层子任务按「类型优先级 → taskId 自然升序」排序后交给 TanStack Table 渲染；在「类型排序」面板调整后立即重排并持久化。
+4. 「计划完成」列头排序开启时，`TaskLedgerView` 优先按 `plannedDate`（空值始终置后）比较，再按类型优先级与 taskId；待办提醒的四个分区各自维护升序 / 降序 / 取消状态（初始升序），互不影响。
 
 ### 任务编辑
 

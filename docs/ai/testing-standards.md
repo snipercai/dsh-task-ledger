@@ -9,7 +9,7 @@
 - 仓库**尚未接入自动化测试框架**，未配置 `test` / `lint` / `typecheck` 脚本；`tests/` 目录当前仅包含目录说明（[tests/README.md](../../tests/README.md)），没有实际测试代码。
 - 当前唯一强制验证：执行 `node build.mjs`，确认构建通过并产出 `lib/client.js`。
 - 功能与交互变更需在 DeepSeek Harness 中加载插件人工验证；在无法运行宿主或真实 GitLab/宿主模型的环境时，不得声称已完成对应验证。
-- 团队指南 [docs/development/vibe-coding-guideline.md](../development/vibe-coding-guideline.md)、[CONTRIBUTING.md](../../CONTRIBUTING.md) 与 [docs/testing/README.md](../testing/README.md) 要求 Bug 修复说明复现步骤与修复后验证结果。
+- [CONTRIBUTING.md](../../CONTRIBUTING.md) 与 [docs/testing/README.md](../testing/README.md) 要求 Bug 修复说明复现步骤与修复后验证结果。
 
 ## 3. 基本原则
 

@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | [requirements/](requirements/README.md) | 需求文档 | [functional-requirements.md](requirements/functional-requirements.md)：功能与使用说明、规则、配置项与限制 |
 | [design/](design/README.md) | 设计文档 | [architecture.md](design/architecture.md)（系统架构）、[security.md](design/security.md)（安全策略与安全设计）、[specs/](design/specs/README.md)（功能规格与迭代记录） |
-| [development/](development/README.md) | 开发文档 | [vibe-coding-guideline.md](development/vibe-coding-guideline.md)（团队研发指南）、[dev-notes.md](development/dev-notes.md)（开发与验证笔记） |
+| [development/](development/README.md) | 开发文档 | [dev-notes.md](development/dev-notes.md)（开发与验证笔记） |
 | [testing/](testing/README.md) | 测试文档 | 当前测试状态与验证方式说明；规划补充测试计划与报告 |
 | [decisions/](decisions/README.md) | 技术决策记录（ADR） | 5 项重要技术决策的背景、约束、决策依据与影响 |
 | [ai/](ai/README.md) | AI 研发规范 | AI 原则、工作流、编码、测试、文档、安全与规范维护 |

@@ -56,7 +56,7 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 8. **无后端**：不引入服务端依赖，所有数据默认留在浏览器；启用 GitLab 同步后按用户配置读写其仓库。
 9. **对话写操作**：模型只输出 `ledger-actions` 动作块；必须经客户端解析、校验和用户确认后，在单个 Dexie 事务中执行，禁止自动落库。
 10. **对话上下文**：每轮发送全量统计摘要 + 相关/变化任务明细，禁止再发送全量明细；按 `sessionId` 缓存已发送快照，同一会话后续只发增量，新建对话、会话失效或发送失败时清理缓存。
-11. **排序**：台账树按「任务类型顺序 → 任务ID 自然升序」展示；类型顺序默认见 `options.ts` 的 `DEFAULT_TASK_TYPE_ORDER`，可通过工具栏「类型排序」调整，按类型编码持久化到 localStorage，新类型追加到末尾。
+11. **排序**：台账树默认按「任务类型顺序 → 任务ID 自然升序」展示；类型顺序默认见 `options.ts` 的 `DEFAULT_TASK_TYPE_ORDER`，可通过工具栏「类型排序」调整，按类型编码持久化到 localStorage，新类型追加到末尾。台账与待办提醒的「计划完成」列头有排序图标，点击在升序 / 降序 / 取消三态循环，启用时优先按 `plannedDate`（空值始终置后），相同再按类型顺序 → 任务ID；待办提醒四个分区各自独立维护排序状态（初始升序）。
 12. **任务标签**：编辑为多选（`views/TagSelect.tsx`），持久化仍为英文逗号拼接的 `taskTag`；标签目录与已删除标记存 localStorage（`dsh-task-ledger:custom-task-tags`、`dsh-task-ledger:deleted-task-tags`），删除标签必须在单个 Dexie 事务中移除所有任务上的该标签。
 13. **常用人名**：负责人/协办人的候选姓名仅存 localStorage（`dsh-task-ledger:common-owners`），由用户在新增/编辑抽屉内增删；点击标签填入时负责人替换、协办人按英文逗号追加并去重，不自动收录历史姓名。
 14. **同步范围**：以根任务的任务类型判定，选中类型的根任务及其全部后代整棵同步（子任务不可单独选择）；范围外远端任务在提交时原样保留，范围外本地任务不推送、不删除。
@@ -87,4 +87,3 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 - 技术决策记录：`docs/decisions/README.md`
 - 功能规格：`docs/design/specs/README.md`
 - 测试说明：`docs/testing/README.md`、`tests/README.md`
-- 团队研发指南：`docs/development/vibe-coding-guideline.md`

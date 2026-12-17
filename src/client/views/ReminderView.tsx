@@ -80,14 +80,22 @@ export function ReminderView(props: Props) {
     typeOptions.forEach((option, index) => rank.set(option.code, index));
     return rank;
   }, [typeOptions]);
-  // 默认按计划完成时间升序；同日期再按任务类型顺序 → 任务ID 自然升序。
-  const compareTasks = (a: TaskDerived, b: TaskDerived) => {
-    const pa = a.plannedDate || '';
-    const pb = b.plannedDate || '';
-    if (pa !== pb) {
-      if (!pa) return 1;
-      if (!pb) return -1;
-      return pa < pb ? -1 : 1;
+  // 计划完成排序：每个分区独立，初始升序（保持原有默认），点击切换升序 → 降序 → 取消；取消时按任务类型顺序 → 任务ID。
+  type SortState = 'none' | 'asc' | 'desc';
+  type SectionKey = 'thisWeek' | 'nextWeek' | 'delayed' | 'doneThisWeek';
+  const [sectionSort, setSectionSort] = useState<Record<SectionKey, SortState>>({
+    thisWeek: 'asc', nextWeek: 'asc', delayed: 'asc', doneThisWeek: 'asc',
+  });
+  const compareTasks = (sort: SortState) => (a: TaskDerived, b: TaskDerived) => {
+    if (sort !== 'none') {
+      const pa = a.plannedDate || '';
+      const pb = b.plannedDate || '';
+      if (pa !== pb) {
+        if (!pa) return 1;
+        if (!pb) return -1;
+        const cmp = pa < pb ? -1 : 1;
+        return sort === 'asc' ? cmp : -cmp;
+      }
     }
     const ra = typeRank.get(taskTypeCode(a.taskType)) ?? Number.MAX_SAFE_INTEGER;
     const rb = typeRank.get(taskTypeCode(b.taskType)) ?? Number.MAX_SAFE_INTEGER;
@@ -115,17 +123,17 @@ export function ReminderView(props: Props) {
     return {
       thisWeekRows: unfinished
         .filter(r => r.isDelayed !== '是' && inRange(r.plannedDate, thisStart, thisEnd))
-        .sort(compareTasks),
+        .sort(compareTasks(sectionSort.thisWeek)),
       nextWeekRows: unfinished
         .filter(r => r.isDelayed !== '是' && inRange(r.plannedDate, nextStart, nextEnd))
-        .sort(compareTasks),
-      delayedRows: unfinished.filter(r => r.isDelayed === '是').sort(compareTasks),
+        .sort(compareTasks(sectionSort.nextWeek)),
+      delayedRows: unfinished.filter(r => r.isDelayed === '是').sort(compareTasks(sectionSort.delayed)),
       doneRows: leaves
         .filter(r => r.status === '已完成' && inRange(r.actualDate, thisStart, thisEnd))
-        .sort(compareTasks),
+        .sort(compareTasks(sectionSort.doneThisWeek)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [derived, today, typeRank]);
+  }, [derived, today, typeRank, sectionSort]);
 
   const byId = useMemo(() => new Map(records.map(r => [r.id, r])), [records]);
   const parentPath = (record: TaskDerived): string => {
@@ -296,8 +304,9 @@ export function ReminderView(props: Props) {
 
   const totalWidth = visibleColumns.reduce((sum, id) => sum + widthOf(id), 0);
 
-  const renderSection = (titleKey: string, rows: TaskDerived[], variant?: 'delayed') =>
-    React.createElement('div', { className: 'tl-reminder-section', key: titleKey },
+  const renderSection = (titleKey: string, sectionKey: SectionKey, rows: TaskDerived[], variant?: 'delayed') => {
+    const sort = sectionSort[sectionKey];
+    return React.createElement('div', { className: 'tl-reminder-section', key: titleKey },
       React.createElement('h4', { className: 'tl-reminder-title' + (variant === 'delayed' ? ' tl-reminder-title--delayed' : '') },
         t(titleKey),
         React.createElement('span', { className: 'tl-reminder-count' }, tr('reminder.count', { count: String(rows.length) }))),
@@ -312,14 +321,26 @@ export function ReminderView(props: Props) {
                 className: 'tl-th' + (stickyLeft[id] !== undefined ? ' tl-th--sticky' : ''),
                 style: stickyLeft[id] !== undefined ? { left: stickyLeft[id] } : undefined,
               },
-                columnLabel(id),
-                React.createElement('span', {
-                  style: {
-                    position: 'absolute', top: 0, right: 0, width: 6, height: '100%',
-                    cursor: 'col-resize', userSelect: 'none',
-                  },
-                  onMouseDown: e => onResizeStart(id, e),
-                }))))),
+                React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
+                  React.createElement('span', { style: { flex: 1 } }, columnLabel(id)),
+                  id === 'plannedDate' && React.createElement('button', {
+                    className: 'tl-sort-btn' + (sort !== 'none' ? ' tl-sort-btn--active' : ''),
+                    title: t('sort.cycle'),
+                    onClick: (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      setSectionSort(prev => ({
+                        ...prev,
+                        [sectionKey]: prev[sectionKey] === 'none' ? 'asc' : prev[sectionKey] === 'asc' ? 'desc' : 'none',
+                      }));
+                    },
+                  }, sort === 'asc' ? '▲' : sort === 'desc' ? '▼' : '⇅'),
+                  React.createElement('span', {
+                    style: {
+                      position: 'absolute', top: 0, right: 0, width: 6, height: '100%',
+                      cursor: 'col-resize', userSelect: 'none',
+                    },
+                    onMouseDown: e => onResizeStart(id, e),
+                  })))))),
           React.createElement('tbody', null,
             rows.map(r => {
               const d = dirty.get(r.id) ?? {};
@@ -341,6 +362,7 @@ export function ReminderView(props: Props) {
         ),
       ),
     );
+  };
 
   return React.createElement('div', { className: 'tl-root' },
     React.createElement('div', { className: 'tl-toolbar' },
@@ -363,10 +385,10 @@ export function ReminderView(props: Props) {
           columnLabel(id))))),
     notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
     React.createElement('div', { className: 'tl-reminder-scroll' },
-      renderSection('reminder.thisWeek', thisWeekRows),
-      renderSection('reminder.nextWeek', nextWeekRows),
-      renderSection('reminder.delayed', delayedRows, 'delayed'),
-      renderSection('reminder.doneThisWeek', doneRows),
+      renderSection('reminder.thisWeek', 'thisWeek', thisWeekRows),
+      renderSection('reminder.nextWeek', 'nextWeek', nextWeekRows),
+      renderSection('reminder.delayed', 'delayed', delayedRows, 'delayed'),
+      renderSection('reminder.doneThisWeek', 'doneThisWeek', doneRows),
     ),
   );
 }

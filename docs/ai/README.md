@@ -32,7 +32,6 @@
 
 - [AGENTS.md](../../AGENTS.md)：跨工具 AI 指令入口，指向本目录。
 - [CLAUDE.md](../../CLAUDE.md)：Claude Code 专用入口，记录项目速览、关键约定与高风险区域；本项目被 AI 工具加载的上下文入口，不替代本目录规范。
-- [docs/development/vibe-coding-guideline.md](../development/vibe-coding-guideline.md)：团队研发指南（工具配置、协作流程背景），与本目录规范冲突时，本目录与项目实际约定优先，并需在交付时说明冲突。
 
 ## 5. 规范适用原则
 

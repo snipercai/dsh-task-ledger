@@ -49,6 +49,7 @@
   "typeOrder.reset": "恢复默认",
   "typeOrder.moveUp": "上移",
   "typeOrder.moveDown": "下移",
+  "sort.cycle": "按计划完成排序：点击切换升序 / 降序 / 取消",
   "common.cancel": "取消",
   "common.confirm": "确认",
   "common.save": "保存",
