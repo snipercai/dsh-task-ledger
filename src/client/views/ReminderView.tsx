@@ -305,19 +305,19 @@ export function ReminderView(props: Props) {
       case 'progress':
         return React.createElement('td', { className: 'tl-td' },
           React.createElement(EditableCell, {
-            value: r.progress, kind: 'text', title: r.progress ?? '',
+            value: r.progress, kind: 'longtext', title: r.progress ?? '',
             onCommit: raw => patchCell(r.id, 'progress', raw),
           }));
       case 'riskNext':
         return React.createElement('td', { className: 'tl-td' },
           React.createElement(EditableCell, {
-            value: r.riskNext, kind: 'text', title: r.riskNext ?? '',
+            value: r.riskNext, kind: 'longtext', title: r.riskNext ?? '',
             onCommit: raw => patchCell(r.id, 'riskNext', raw),
           }));
       case 'deliverable':
         return React.createElement('td', { className: 'tl-td' },
           React.createElement(EditableCell, {
-            value: r.deliverable, kind: 'text', title: r.deliverable ?? '',
+            value: r.deliverable, kind: 'longtext', title: r.deliverable ?? '',
             onCommit: raw => patchCell(r.id, 'deliverable', raw),
           }));
       case 'taskTag':

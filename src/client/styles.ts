@@ -85,7 +85,16 @@ table.tl-table { border-collapse: separate; border-spacing: 0; font-size: var(--
 }
 .tl-cell-edit--flex { flex: 1 1 auto; width: auto; margin: 0; padding: 0 4px; }
 .tl-cell-edit--plain { border: none; background: transparent; }
+.tl-cell-edit--active { border-color: var(--dsw-alias-brand-primary); }
 .tl-cell-input { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; padding: 3px 4px; border: 1px solid var(--dsw-alias-brand-primary); border-radius: 4px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: var(--tl-font-size, 12px); }
+.tl-cell-popover {
+  position: fixed; z-index: 90; box-sizing: border-box; margin: 0;
+  min-height: 44px; padding: 5px 8px; resize: none; overflow-y: auto;
+  border: 1px solid var(--dsw-alias-brand-primary); border-radius: 6px;
+  background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
+  font-family: inherit; line-height: 1.5;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--dsw-alias-bg-overlay) 35%, transparent);
+}
 .tl-cell-select { width: 100%; box-sizing: border-box; }
 .tl-chip {
   display: inline-flex; align-items: center; flex: none; max-width: 100%; height: calc(var(--tl-font-size, 12px) + 12px); padding: 0 6px;
