@@ -63,8 +63,8 @@ node build.mjs      # 构建 lib/client.js（唯一产物）
 15. **同步认证与存储**：GitLab 请求必须用 `Authorization: Bearer <PAT>`（网关不允许 `PRIVATE-TOKEN`），`credentials: 'omit'`；PAT 明文存 localStorage（`dsh-task-ledger:gitlab-sync`），禁止写入日志/导出；提交使用文件 `last_commit_id` 乐观锁；开启兼容模式后改为 `private_token` 查询参数 + 表单编码的 Commits API（规避网关 CORS 预检），展示与日志中的令牌必须脱敏。
 16. **同步合并**：三向基准存 Dexie `sync` 表（键 `base`）；字段级合并，冲突默认取远端并列在界面；修改 vs 删除冲突保留修改版本。仅写范围内任务，范围外本地任务不动。
 17. **历史与清理**：回滚用旧快照生成新提交（不 force push），只恢复范围内任务；共享类型清理需两步确认，同时删除远端当前文件与本地对应根树，但 Git 历史不会被改写。
-18. **表格字段展示**：状态与任务类型为常驻下拉框（单击即展开，无需先进入编辑态）；状态用语义胶囊（`statusTone` 映射），任务类型用小标签样式，任务标签用小标签；可编辑字段常显描边控件，任务ID/任务名称/负责人/协办人为纯文本点击编辑；名称列仅根任务加粗，子任务按层级缩进 12px。
-19. **列宽与冻结**：表格 `table-layout: fixed`，总宽度严格等于可见列宽之和，禁止再用 `min-width: 100%` 撑满（否则浏览器会按比例分摊富余宽度，拖拽一列会挤压其他列）；列宽/显隐/冻结列数统一存 localStorage `dsh-task-ledger:table-prefs`（台账 `frozenCount`、待办提醒 `reminderFrozenCount`，默认 3，范围 0–6）。冻结按「复选框列（台账常冻）+ 左侧前 N 个可见列」计算 `left` 偏移，仅对横向滚动生效；冻结只允许从左侧连续取前缀，不支持任意列冻结。台账与待办提醒的「页面设置」共用 `views/PageSettingsModal.tsx`，字号（`fontSize`，默认 12）、行高（`rowHeight`，默认 40）与页面缩放（`pageZoom`，默认 1）两个页面共用并同存该键；缩放用 CSS zoom 作用于内容区，弹窗/抽屉保持在缩放容器外。台账与待办提醒表格横向滚动条始终显示（自定义 `::-webkit-scrollbar`），内容右侧额外预留 240px 空白便于滚动后拖拽最后一列；拖拽列宽时通过 `views/ResizeGuide.tsx` 在 body portal 中显示垂直提示线；所有表头列均保留右边框。
+18. **表格字段展示**：状态与任务类型为常驻下拉框（单击即展开，无需先进入编辑态）；状态用语义胶囊（`statusTone` 映射），任务类型用小标签样式，任务标签用小标签；可编辑字段常显描边控件，任务ID/任务名称/负责人/协办人为纯文本点击编辑；名称列仅根任务加粗，子任务按层级缩进 12px；「延期」「工时」两列表头与单元格内容居中；工时等数字输入框隐藏步进按钮仅手动输入；行内编辑态输入框 `box-sizing: border-box` 且可收缩，宽度随列宽自适应。
+19. **列宽与冻结**：表格 `table-layout: fixed`，总宽度严格等于可见列宽之和，禁止再用 `min-width: 100%` 撑满（否则浏览器会按比例分摊富余宽度，拖拽一列会挤压其他列）；列宽/显隐/冻结列数统一存 localStorage `dsh-task-ledger:table-prefs`（台账 `frozenCount`、待办提醒 `reminderFrozenCount`，默认 3，范围 0–6）。冻结按「复选框列（台账常冻）+ 左侧前 N 个可见列」计算 `left` 偏移，仅对横向滚动生效；冻结只允许从左侧连续取前缀，不支持任意列冻结。台账与待办提醒的「页面设置」共用 `views/PageSettingsModal.tsx`，字号（`fontSize`，默认 12）、行高（`rowHeight`，默认 40）与页面缩放（`pageZoom`，默认 1）两个页面共用并同存该键；缩放用 CSS zoom 作用于内容区，弹窗/抽屉保持在缩放容器外。台账与待办提醒表格横向滚动条始终显示（自定义 `::-webkit-scrollbar`），内容右侧额外预留 240px 空白便于滚动后拖拽最后一列；拖拽列宽时通过 `views/ResizeGuide.tsx` 在 body portal 中显示垂直提示线；所有表头列均保留右边框，表格最后一列单元格右侧增加与行边框同色的右边框。
 
 ## 高风险区域
 

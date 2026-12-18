@@ -425,7 +425,7 @@ export function TaskLedgerView(props: Props) {
       defs.push(columnHelper.accessor(colId as any, {
         id: colId,
         header: info => React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
-          React.createElement('span', { style: { flex: 1 } }, t(`columns.${colId}`)),
+          React.createElement('span', { style: { flex: 1, textAlign: colId === 'delayDays' || colId === 'workload' ? 'center' : undefined } }, t(`columns.${colId}`)),
           colId === 'plannedDate' && React.createElement('button', {
             className: 'tl-sort-btn' + (plannedSort !== 'none' ? ' tl-sort-btn--active' : ''),
             title: t('sort.cycle'),
@@ -707,7 +707,9 @@ export function TaskLedgerView(props: Props) {
                 return React.createElement('tr', { key: row.id, className: rowClass(row.original), style: { height: rowHeight } },
                   row.getVisibleCells().map(cell => React.createElement('td', {
                     key: cell.id,
-                    className: 'tl-td' + (stickyLeft[cell.column.id] !== undefined ? ' tl-td--sticky' : ''),
+                    className: 'tl-td'
+                      + (stickyLeft[cell.column.id] !== undefined ? ' tl-td--sticky' : '')
+                      + (cell.column.id === 'delayDays' || cell.column.id === 'workload' ? ' tl-td--center' : ''),
                     style: {
                       width: cell.column.getSize(),
                       ...(stickyLeft[cell.column.id] !== undefined ? { left: stickyLeft[cell.column.id] } : {}),

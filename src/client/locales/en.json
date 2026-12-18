@@ -22,7 +22,7 @@
   "columns.status": "Status",
   "columns.plannedDate": "Planned",
   "columns.actualDate": "Actual",
-  "columns.delayDays": "Delay days",
+  "columns.delayDays": "Delay",
   "columns.workload": "Work hours",
   "columns.progress": "Progress",
   "columns.riskNext": "Notes",
