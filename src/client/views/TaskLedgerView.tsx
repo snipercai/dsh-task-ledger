@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createColumnHelper, flexRender, getCoreRowModel, getExpandedRowModel, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { db } from '../db';
-import { daysBetween, deriveAll, nameTooLong, subtreeIds, validateTask } from '../compute';
+import { daysBetween, deriveAll, subtreeIds } from '../compute';
 import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
 import { log } from '../logger';
@@ -18,6 +18,9 @@ import { PageSettingsModal } from './PageSettingsModal';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { TagSelect } from './TagSelect';
 import { ResizeGuide, useResizeGuide } from './ResizeGuide';
+import { EditableCell, type EditableKind, type SelectOption } from './EditableCell';
+import { CompleteTaskDialog } from './CompleteTaskDialog';
+import { useTaskInlineEdit } from './useTaskInlineEdit';
 
 /** 纯文本展示列：行内编辑，但不套常显控件描边。 */
 const PLAIN_COLUMNS: ColumnId[] = ['taskId', 'name', 'owner', 'coOwner'];
@@ -42,79 +45,6 @@ function measureHeaderWidth(label: string): number {
   }
   if (!textWidth) textWidth = label.length * 12;
   return Math.ceil(textWidth) + HEADER_CHROME_WIDTH;
-}
-
-type EditableKind = 'text' | 'number' | 'date' | 'select';
-
-interface SelectOption { label: string; value: string }
-
-interface EditableProps {
-  value: string | number | null;
-  kind: EditableKind;
-  options?: readonly SelectOption[];
-  cellClass?: string;
-  title?: string;
-  /** 与展开箭头、行内操作按钮同行时使用，避免占满整行。 */
-  flex?: boolean;
-  /** 纯文本展示，不加常显控件描边。 */
-  plain?: boolean;
-  /** 下拉框附加 class，按当前值计算。 */
-  selectClass?: (value: string) => string;
-  onCommit: (raw: string) => void;
-}
-
-function EditableCell(props: EditableProps) {
-  const { value, kind, options, cellClass, title, flex, plain, selectClass, onCommit } = props;
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const finishedRef = useRef(false);
-  const initial = value === null || value === undefined ? '' : String(value);
-
-  // 下拉字段常驻 select，单击即可展开选项，省去先进入编辑态的一次点击。
-  if (kind === 'select') {
-    return React.createElement('select', {
-      className: 'tl-select tl-cell-select' + (selectClass ? ' ' + selectClass(initial) : ''),
-      value: initial,
-      title: title,
-      onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onCommit(e.target.value),
-    }, (options ?? []).map(o => React.createElement('option', { key: o.value, value: o.value }, o.label)));
-  }
-
-  const start = () => {
-    finishedRef.current = false;
-    setDraft(initial);
-    setEditing(true);
-  };
-  const commit = () => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-    setEditing(false);
-    if (draft !== initial) onCommit(draft);
-  };
-  const cancel = () => {
-    finishedRef.current = true;
-    setEditing(false);
-  };
-
-  if (editing) {
-    return React.createElement('input', {
-      className: 'tl-cell-input',
-      autoFocus: true,
-      type: kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text',
-      value: draft,
-      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
-      onBlur: commit,
-      onKeyDown: (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') commit();
-        else if (e.key === 'Escape') cancel();
-      },
-    });
-  }
-  const className = 'tl-cell-edit'
-    + (flex ? ' tl-cell-edit--flex' : '')
-    + (plain ? ' tl-cell-edit--plain' : '')
-    + (cellClass ? ` ${cellClass}` : '');
-  return React.createElement('span', { className, title: title, onClick: start }, initial || '\u00A0');
 }
 
 interface Props { t: Translate }
@@ -152,7 +82,6 @@ export function TaskLedgerView(props: Props) {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const [completeDialog, setCompleteDialog] = useState<{ id: string; actualDate: string; workload: string; isLeaf: boolean; error?: string } | null>(null);
   const { guide: resizeGuide, begin: beginResizeGuide } = useResizeGuide();
   const [showFilter, setShowFilter] = useState(false);
   const [filter, setFilter] = useState<FilterGroup>(() => loadFilter());
@@ -323,61 +252,7 @@ export function TaskLedgerView(props: Props) {
     return depths;
   }, [derived]);
 
-  const patchCell = (id: string, field: keyof TaskDerived, raw: string) => {
-    const record = records.find(r => r.id === id);
-    if (!record) return;
-    if (field === 'name' && nameTooLong(raw)) {
-      setNotice({ text: tr('validation.nameTooLong'), error: true });
-      return;
-    }
-    // 日期/数值空串转 null；文本字段保持空串，避免 null 在筛选/展示中崩溃。
-    const isDate = field === 'plannedDate' || field === 'actualDate' || field === 'lastUpdated';
-    const value: unknown = field === 'workload' ? (raw === '' ? null : Number(raw))
-      : isDate ? (raw === '' ? null : raw)
-      : raw;
-    const next = { ...record, workload: derived.find(r => r.id === id)?.workload ?? record.workload, [field]: value } as TaskDerived;
-    const problems = validateTask(next, records, { forId: id });
-    if (problems.length) {
-      setNotice({ text: tr('validation.editReverted') + ': ' + problems.map(p => tr(p.messageKey, p.params)).join('; '), error: true });
-      return;
-    }
-    void db.tasks.update(id, { [field]: value } as Partial<TaskDerived>);
-  };
-
-  /** 状态改为已完成时弹出补充框：实际完成与工时沿用已有值作为默认值。 */
-  const openCompleteDialog = (row: TaskDerived) => {
-    setCompleteDialog({
-      id: row.id,
-      actualDate: row.actualDate ?? '',
-      workload: row.workload === null || row.workload === undefined ? '' : String(row.workload),
-      isLeaf: row.isLeaf,
-    });
-  };
-
-  const confirmComplete = () => {
-    if (!completeDialog) return;
-    const record = records.find(r => r.id === completeDialog.id);
-    if (!record) {
-      setCompleteDialog(null);
-      return;
-    }
-    const actualDate = completeDialog.actualDate || null;
-    const workload = completeDialog.isLeaf
-      ? (completeDialog.workload === '' ? null : Number(completeDialog.workload))
-      : record.workload;
-    const next = { ...record, status: '已完成', actualDate, workload } as TaskDerived;
-    const problems = validateTask(next, records, { forId: record.id });
-    if (problems.length) {
-      setCompleteDialog({ ...completeDialog, error: problems.map(p => tr(p.messageKey, p.params)).join('; ') });
-      return;
-    }
-    void db.tasks.update(record.id, {
-      status: '已完成' as const,
-      actualDate,
-      ...(completeDialog.isLeaf ? { workload } : {}),
-    } as Partial<TaskDerived>);
-    setCompleteDialog(null);
-  };
+  const { patchCell, completeDialog, setCompleteDialog, openCompleteDialog, confirmComplete } = useTaskInlineEdit({ records, derived, setNotice });
 
   const columns = useMemo(() => {
     const editableStatus: ColumnId[] = ['taskType', 'taskId', 'name', 'owner', 'coOwner', 'status', 'plannedDate', 'actualDate', 'workload', 'progress', 'riskNext', 'deliverable', 'lastUpdated'];
@@ -751,28 +626,13 @@ export function TaskLedgerView(props: Props) {
         else await db.tasks.update(record.id, record);
       },
     }),
-    completeDialog && React.createElement('div', { className: 'tl-modal-overlay' },
-      React.createElement('div', { className: 'tl-modal', style: { width: 'min(420px, 100%)' } },
-        React.createElement('div', { className: 'tl-modal-head' },
-          React.createElement('strong', null, t('complete.title'))),
-        React.createElement('div', { className: 'tl-modal-body' },
-          React.createElement('div', { className: 'tl-hint', style: { padding: '0 0 10px' } }, t('complete.hint')),
-          React.createElement('div', { className: 'tl-field' },
-            React.createElement('label', null, t('columns.actualDate')),
-            React.createElement('input', {
-              className: 'tl-input', type: 'date', value: completeDialog.actualDate,
-              onChange: e => setCompleteDialog({ ...completeDialog, actualDate: e.target.value, error: undefined }),
-            })),
-          completeDialog.isLeaf && React.createElement('div', { className: 'tl-field' },
-            React.createElement('label', null, t('columns.workload')),
-            React.createElement('input', {
-              className: 'tl-input', type: 'number', value: completeDialog.workload,
-              onChange: e => setCompleteDialog({ ...completeDialog, workload: e.target.value, error: undefined }),
-            })),
-          completeDialog.error && React.createElement('div', { className: 'tl-notice tl-notice--error' }, completeDialog.error)),
-        React.createElement('div', { className: 'tl-modal-foot' },
-          React.createElement('button', { className: 'tl-btn', onClick: () => setCompleteDialog(null) }, t('common.cancel')),
-          React.createElement('button', { className: 'tl-btn tl-btn--primary', onClick: confirmComplete }, t('common.confirm'))))),
+    completeDialog && React.createElement(CompleteTaskDialog, {
+      t,
+      dialog: completeDialog,
+      onChange: next => setCompleteDialog(next),
+      onCancel: () => setCompleteDialog(null),
+      onConfirm: confirmComplete,
+    }),
     importOpen && React.createElement(ImportDialog, {
       t,
       existing: records,
