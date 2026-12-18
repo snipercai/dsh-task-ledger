@@ -1,21 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { db } from '../db';
-import { deriveAll, parseDate, validateTask } from '../compute';
+import { deriveAll, parseDate } from '../compute';
 import { useLiveQuery, useToday } from '../hooks';
 import { tr, type Translate } from '../i18n';
 import { allTaskTags, allTaskTypes, getTaskTypeOrder, orderTaskTypes, saveTaskTypeOrder } from '../options';
 import { useTablePrefs } from '../store';
-import { statusTone, taskTypeCode, taskTypeLabel, TASK_STATUSES, type TaskDerived, type TaskStatus } from '../types';
+import { statusTone, taskTypeCode, taskTypeLabel, TASK_STATUSES, type TaskDerived } from '../types';
 import { PageSettingsModal } from './PageSettingsModal';
 import { TagSelect } from './TagSelect';
 import { ResizeGuide, useResizeGuide } from './ResizeGuide';
+import { EditableCell, type SelectOption } from './EditableCell';
+import { CompleteTaskDialog } from './CompleteTaskDialog';
+import { useTaskInlineEdit } from './useTaskInlineEdit';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 
 interface Props { t: Translate }
 
-type DirtyPatch = Partial<Pick<TaskDerived, 'status' | 'plannedDate' | 'actualDate' | 'workload' | 'progress' | 'riskNext' | 'deliverable' | 'taskTag'>>;
-type WritePatch = DirtyPatch & { lastUpdated: string };
-
-const UNFINISHED: TaskStatus[] = ['进行中', '待启动', '暂停'];
+const UNFINISHED = ['进行中', '待启动', '暂停'];
 
 /** 列顺序与任务台账 COLUMN_IDS 保持一致。 */
 const COLUMNS = [
@@ -45,9 +46,6 @@ const DEFAULT_WIDTHS: Record<ReminderColumnId, number> = {
 
 /** 提醒页列宽 / 显隐偏好独立于台账，避免共用 key 相互覆盖。 */
 const PREF_PREFIX = 'reminder.';
-
-/** 单元格内可编辑控件铺满列宽，并随列宽调整。 */
-const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box' };
 
 /** 格式化为 YYYY-MM-DD。 */
 function formatDate(d: Date): string {
@@ -176,6 +174,10 @@ export function ReminderView(props: Props) {
   const rowHeight = useTablePrefs(s => s.rowHeight);
   const pageZoom = useTablePrefs(s => s.pageZoom);
   const [showPageSettings, setShowPageSettings] = useState(false);
+  const [drawer, setDrawer] = useState<{ mode: 'create' | 'edit'; parentId?: string | null; presetTaskType?: string | null; initial?: TaskDerived | null } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const { guide: resizeGuide, begin: beginResizeGuide } = useResizeGuide();
+  const { patchCell, completeDialog, setCompleteDialog, openCompleteDialog, confirmComplete } = useTaskInlineEdit({ records, derived, setNotice });
 
   const widthOf = (id: ReminderColumnId): number => columnSizing[PREF_PREFIX + id] ?? DEFAULT_WIDTHS[id];
   const isVisible = (id: ReminderColumnId): boolean =>
@@ -211,113 +213,126 @@ export function ReminderView(props: Props) {
     document.addEventListener('mouseup', onUp);
   };
 
-  const [dirty, setDirty] = useState<Map<string, DirtyPatch>>(new Map());
-  const { guide: resizeGuide, begin: beginResizeGuide } = useResizeGuide();
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
-
-  const setField = <K extends keyof DirtyPatch>(id: string, field: K, value: DirtyPatch[K]) => {
-    setDirty(prev => {
-      const n = new Map(prev);
-      const cur = n.get(id) ?? {};
-      n.set(id, { ...cur, [field]: value } as DirtyPatch);
-      return n;
-    });
-  };
-
-  const commit = async () => {
-    const toWrite: Array<{ id: string; patch: WritePatch }> = [];
-    const problems: string[] = [];
-    for (const [id, patch] of dirty) {
-      const latest = await db.tasks.get(id);
-      if (!latest) continue;
-      if (latest.status === '取消') continue;
-      const writePatch: WritePatch = { ...patch, lastUpdated: today };
-      const next = { ...latest, ...writePatch } as TaskDerived;
-      const issues = validateTask(next, records, { forId: id });
-      if (issues.length) problems.push(...issues.map(p => tr(p.messageKey, p.params)));
-      else toWrite.push({ id, patch: writePatch });
-    }
-    if (problems.length) {
-      setNotice({ text: tr('validation.batchRejected') + ': ' + problems.join('; '), error: true });
-      return;
-    }
-    let committed = 0;
-    let skipped = 0;
-    await db.transaction('rw', db.tasks, async () => {
-      for (const { id, patch } of toWrite) {
-        const latest = await db.tasks.get(id);
-        if (!latest || latest.status === '取消') { skipped++; continue; }
-        await db.tasks.update(id, patch);
-        committed++;
-      }
-    });
-    setDirty(new Map());
-    setNotice({ text: tr('reminder.committed', { count: String(committed) }) + (skipped ? ' · ' + tr('reminder.skipped', { count: String(skipped) }) : '') });
-  };
-
   const columnLabel = (id: ReminderColumnId): string =>
     id === 'parentId' ? t('reminder.parentTask') : t(`columns.${id}`);
 
-  const renderCell = (r: TaskDerived, id: ReminderColumnId, d: DirtyPatch) => {
+  const statusOptions = useMemo<SelectOption[]>(
+    () => TASK_STATUSES.map(s => ({ label: t(`status.${s}`), value: s })),
+    [t],
+  );
+  const typeSelectOptions = useMemo<SelectOption[]>(
+    () => typeOptions.map(o => ({ label: o.name === o.code ? o.code : `${o.name}（${o.code}）`, value: o.code })),
+    [typeOptions],
+  );
+
+  const renderCell = (r: TaskDerived, id: ReminderColumnId): React.ReactElement<React.TdHTMLAttributes<HTMLTableCellElement>> => {
     switch (id) {
       case 'parentId': {
         const path = parentPath(r);
         return React.createElement('td', { className: 'tl-td', title: path }, path || '\u00A0');
       }
-      case 'taskType': {
-        const label = taskTypeLabel(r.taskType, typeOptions);
+      case 'taskType':
         return React.createElement('td', { className: 'tl-td' },
-          label ? React.createElement('span', { className: 'tl-chip' }, label) : '');
-      }
+          React.createElement(EditableCell, {
+            value: r.taskType, kind: 'select', options: typeSelectOptions,
+            title: taskTypeLabel(r.taskType, typeOptions),
+            onCommit: raw => patchCell(r.id, 'taskType', raw),
+          }));
       case 'taskId':
-        return React.createElement('td', { className: 'tl-td' }, r.taskId);
-      case 'name':
-        return React.createElement('td', { className: 'tl-td', title: r.name }, r.name);
-      case 'owner':
-        return React.createElement('td', { className: 'tl-td' }, r.owner);
-      case 'status': {
-        const status = ('status' in d ? d.status : r.status) as TaskStatus;
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('select', {
-            className: `tl-select tl-select--pill tl-tone--${statusTone(status)}`,
-            style: fieldStyle, value: status,
-            onChange: e => setField(r.id, 'status', e.target.value as TaskStatus),
-          },
-            TASK_STATUSES.map(s => React.createElement('option', { key: s, value: s }, t(`status.${s}`)))));
-      }
+          React.createElement(EditableCell, {
+            value: r.taskId, kind: 'text', plain: true, title: r.taskId,
+            onCommit: raw => patchCell(r.id, 'taskId', raw),
+          }));
+      case 'name':
+        return React.createElement('td', { className: 'tl-td' },
+          React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%', boxSizing: 'border-box' } },
+            React.createElement(EditableCell, {
+              value: r.name, kind: 'text', plain: true, flex: true, title: r.name,
+              onCommit: raw => patchCell(r.id, 'name', raw),
+            }),
+            React.createElement('button', {
+              className: 'tl-btn', title: t('actions.addChild'),
+              style: { padding: '0 6px', fontSize: 11 },
+              onClick: (e: React.MouseEvent) => { e.stopPropagation(); setDrawer({ mode: 'create', parentId: r.id, presetTaskType: r.taskType }); },
+            }, '＋'),
+            React.createElement('button', {
+              className: 'tl-btn', title: t('actions.edit'),
+              style: { padding: '0 6px', fontSize: 11, marginLeft: 4 },
+              onClick: (e: React.MouseEvent) => { e.stopPropagation(); setDrawer({ mode: 'edit', initial: r }); },
+            }, '✎')));
+      case 'owner':
+        return React.createElement('td', { className: 'tl-td' },
+          React.createElement(EditableCell, {
+            value: r.owner, kind: 'text', plain: true, title: r.owner,
+            onCommit: raw => patchCell(r.id, 'owner', raw),
+          }));
+      case 'status':
+        return React.createElement('td', { className: 'tl-td' },
+          React.createElement(EditableCell, {
+            value: r.status, kind: 'select', options: statusOptions,
+            title: t(`status.${r.status}`),
+            selectClass: draft => `tl-select--pill tl-tone--${statusTone(draft)}`,
+            onCommit: raw => {
+              // 状态改为已完成：先弹框补充实际完成与工时，确认后再落库。
+              if (raw === '已完成') {
+                openCompleteDialog(r);
+                return;
+              }
+              patchCell(r.id, 'status', raw);
+            },
+          }));
       case 'plannedDate':
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('input', { className: 'tl-input', style: fieldStyle, type: 'date', value: String(('plannedDate' in d ? d.plannedDate : r.plannedDate) ?? ''), onChange: e => setField(r.id, 'plannedDate', e.target.value || null) }));
+          React.createElement(EditableCell, {
+            value: r.plannedDate, kind: 'date', title: r.plannedDate ?? '',
+            onCommit: raw => patchCell(r.id, 'plannedDate', raw),
+          }));
       case 'actualDate':
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('input', { className: 'tl-input', style: fieldStyle, type: 'date', value: String(('actualDate' in d ? d.actualDate : r.actualDate) ?? ''), onChange: e => setField(r.id, 'actualDate', e.target.value || null) }));
+          React.createElement(EditableCell, {
+            value: r.actualDate, kind: 'date', title: r.actualDate ?? '',
+            onCommit: raw => patchCell(r.id, 'actualDate', raw),
+          }));
       case 'delayDays':
         return React.createElement('td', { className: 'tl-td tl-td--center' }, r.delayDays > 0 ? tr('delay.days', { days: r.delayDays }) : '');
       case 'workload':
         return React.createElement('td', { className: 'tl-td tl-td--center' },
-          React.createElement('input', {
-            className: 'tl-input', style: fieldStyle, type: 'number',
-            value: String(('workload' in d ? d.workload : r.workload) ?? ''),
-            onChange: e => setField(r.id, 'workload', e.target.value === '' ? null : Number(e.target.value)),
+          React.createElement(EditableCell, {
+            value: r.workload, kind: 'number', title: String(r.workload ?? ''),
+            onCommit: raw => patchCell(r.id, 'workload', raw),
           }));
       case 'progress':
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('input', { className: 'tl-input', style: fieldStyle, value: String(('progress' in d ? d.progress : r.progress) ?? ''), onChange: e => setField(r.id, 'progress', e.target.value) }));
+          React.createElement(EditableCell, {
+            value: r.progress, kind: 'text', title: r.progress ?? '',
+            onCommit: raw => patchCell(r.id, 'progress', raw),
+          }));
       case 'riskNext':
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('input', { className: 'tl-input', style: fieldStyle, value: String(('riskNext' in d ? d.riskNext : r.riskNext) ?? ''), onChange: e => setField(r.id, 'riskNext', e.target.value) }));
+          React.createElement(EditableCell, {
+            value: r.riskNext, kind: 'text', title: r.riskNext ?? '',
+            onCommit: raw => patchCell(r.id, 'riskNext', raw),
+          }));
       case 'deliverable':
         return React.createElement('td', { className: 'tl-td' },
-          React.createElement('input', { className: 'tl-input', style: fieldStyle, value: String(('deliverable' in d ? d.deliverable : r.deliverable) ?? ''), onChange: e => setField(r.id, 'deliverable', e.target.value) }));
+          React.createElement(EditableCell, {
+            value: r.deliverable, kind: 'text', title: r.deliverable ?? '',
+            onCommit: raw => patchCell(r.id, 'deliverable', raw),
+          }));
       case 'taskTag':
         return React.createElement('td', { className: 'tl-td' },
           React.createElement(TagSelect, {
-            value: String(('taskTag' in d ? d.taskTag : r.taskTag) ?? ''),
+            value: r.taskTag ?? '',
             options: tagOptions,
-            onChange: next => setField(r.id, 'taskTag', next),
+            onChange: next => { if (next !== r.taskTag) patchCell(r.id, 'taskTag', next); },
           }));
       case 'lastUpdated':
-        return React.createElement('td', { className: 'tl-td' }, r.lastUpdated ?? '');
+        return React.createElement('td', { className: 'tl-td' },
+          React.createElement(EditableCell, {
+            value: r.lastUpdated, kind: 'date', title: r.lastUpdated ?? '',
+            onCommit: raw => patchCell(r.id, 'lastUpdated', raw),
+          }));
       default:
         return React.createElement('td', { className: 'tl-td' });
     }
@@ -364,14 +379,13 @@ export function ReminderView(props: Props) {
                       position: 'absolute', top: 0, right: 0, width: 6, height: '100%',
                       cursor: 'col-resize', userSelect: 'none',
                     },
-                    onMouseDown: e => onResizeStart(id, e),
+                    onMouseDown: (e: React.MouseEvent) => onResizeStart(id, e),
                   })))))),
           React.createElement('tbody', null,
             rows.map(r => {
-              const d = dirty.get(r.id) ?? {};
               return React.createElement('tr', { key: r.id, className: 'tl-row' + (variant === 'delayed' ? ' tl-row--delayed' : ''), style: { height: rowHeight } },
                 visibleColumns.map(id => {
-                  const cell = renderCell(r, id, d);
+                  const cell = renderCell(r, id);
                   const left = stickyLeft[id];
                   return left === undefined
                     ? React.cloneElement(cell, { key: id })
@@ -403,12 +417,10 @@ export function ReminderView(props: Props) {
       React.createElement('div', { className: 'tl-toolbar' },
         React.createElement('div', { className: 'tl-grow' }),
         React.createElement('span', { className: 'tl-hint' }, t('reminder.scope')),
-        React.createElement('span', { className: 'tl-hint' }, dirty.size > 0 ? tr('reminder.dirty', { count: String(dirty.size) }) : ''),
         React.createElement('button', {
           className: 'tl-btn' + (showPageSettings ? ' tl-btn--active' : ''),
           onClick: () => setShowPageSettings(v => !v),
         }, t('actions.pageSettings')),
-        React.createElement('button', { className: 'tl-btn tl-btn--primary', disabled: dirty.size === 0, onClick: commit }, t('reminder.commit')),
       ),
       notice && React.createElement('div', { className: 'tl-notice' + (notice.error ? ' tl-notice--error' : ''), style: { margin: '8px 12px 0' }, onClick: () => setNotice(null) }, notice.text),
       React.createElement('div', { className: 'tl-reminder-scroll' },
@@ -432,6 +444,26 @@ export function ReminderView(props: Props) {
       onMoveType: moveType,
       onResetTypeOrder: resetTypeOrder,
       onClose: () => setShowPageSettings(false),
+    }),
+    drawer && React.createElement(TaskDetailDrawer, {
+      t,
+      mode: drawer.mode,
+      parentId: drawer.parentId,
+      presetTaskType: drawer.presetTaskType,
+      initial: (drawer.initial ?? null) as any,
+      existing: records,
+      onClose: () => setDrawer(null),
+      onSave: async (record, isNew) => {
+        if (isNew) await db.tasks.add(record);
+        else await db.tasks.update(record.id, record);
+      },
+    }),
+    completeDialog && React.createElement(CompleteTaskDialog, {
+      t,
+      dialog: completeDialog,
+      onChange: next => setCompleteDialog(next),
+      onCancel: () => setCompleteDialog(null),
+      onConfirm: confirmComplete,
     }),
     React.createElement(ResizeGuide, { guide: resizeGuide }),
   );
