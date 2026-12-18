@@ -90,7 +90,7 @@ flowchart TB
 | `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、计划完成列头排序、高级筛选、行内编辑（状态改「已完成」时弹框补填实际完成与工时）、批量操作、页面设置（列显隐与冻结列、类型排序、字号、行高、页面缩放） | → db、compute、filter、options、import/export、store |
 | `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
 | `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期 / 本周已完成叶子任务聚合（默认按计划完成日期升序，各分区列头排序独立），页面设置（列显隐与冻结列、类型排序、字号、行高、页面缩放），行内编辑与新增子任务/编辑抽屉（复用台账的行内编辑组件与完成弹窗） | → db、compute、options、store |
-| `views/EditableCell.tsx` | 行内编辑单元格（台账 / 待办提醒共用）：文本/数值/日期点击编辑，状态与任务类型常显下拉 | 无 |
+| `views/EditableCell.tsx` | 行内编辑单元格（台账 / 待办提醒共用）：文本/数值/日期点击编辑，状态与任务类型常显下拉，长文本（进展/备注/交付物）点击弹出 body portal 多行文本框浮层 | 无 |
 | `views/CompleteTaskDialog.tsx` | 完成状态补充弹窗（台账 / 待办提醒共用）：补填实际完成与工时 | → i18n |
 | `views/useTaskInlineEdit.ts` | 行内编辑写库逻辑（台账 / 待办提醒共用）：单字段即时校验落库、完成弹窗状态与确认 | → db、compute、i18n |
 | `views/PageSettingsModal.tsx` | 页面设置弹窗（台账 / 待办提醒共用）：显示设置、列显隐与冻结列数、类型排序 | → store、types、i18n |

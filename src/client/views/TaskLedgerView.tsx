@@ -296,6 +296,7 @@ export function TaskLedgerView(props: Props) {
       const kind: EditableKind = colId === 'status' || colId === 'taskType' ? 'select'
         : colId === 'workload' ? 'number'
         : colId === 'plannedDate' || colId === 'actualDate' || colId === 'lastUpdated' ? 'date'
+        : colId === 'progress' || colId === 'riskNext' || colId === 'deliverable' ? 'longtext'
         : 'text';
       defs.push(columnHelper.accessor(colId as any, {
         id: colId,
