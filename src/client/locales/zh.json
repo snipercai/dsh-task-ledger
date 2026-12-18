@@ -22,7 +22,7 @@
   "columns.status": "状态",
   "columns.plannedDate": "计划完成",
   "columns.actualDate": "实际完成",
-  "columns.delayDays": "延期天数",
+  "columns.delayDays": "延期",
   "columns.workload": "工时",
   "columns.progress": "进展",
   "columns.riskNext": "备注",

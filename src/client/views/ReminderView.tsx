@@ -292,9 +292,9 @@ export function ReminderView(props: Props) {
         return React.createElement('td', { className: 'tl-td' },
           React.createElement('input', { className: 'tl-input', style: fieldStyle, type: 'date', value: String(('actualDate' in d ? d.actualDate : r.actualDate) ?? ''), onChange: e => setField(r.id, 'actualDate', e.target.value || null) }));
       case 'delayDays':
-        return React.createElement('td', { className: 'tl-td' }, r.delayDays > 0 ? tr('delay.days', { days: r.delayDays }) : '');
+        return React.createElement('td', { className: 'tl-td tl-td--center' }, r.delayDays > 0 ? tr('delay.days', { days: r.delayDays }) : '');
       case 'workload':
-        return React.createElement('td', { className: 'tl-td' },
+        return React.createElement('td', { className: 'tl-td tl-td--center' },
           React.createElement('input', {
             className: 'tl-input', style: fieldStyle, type: 'number',
             value: String(('workload' in d ? d.workload : r.workload) ?? ''),
@@ -347,7 +347,7 @@ export function ReminderView(props: Props) {
                 style: stickyLeft[id] !== undefined ? { left: stickyLeft[id] } : undefined,
               },
                 React.createElement('div', { style: { display: 'flex', alignItems: 'center', width: '100%' } },
-                  React.createElement('span', { style: { flex: 1 } }, columnLabel(id)),
+                  React.createElement('span', { style: { flex: 1, textAlign: id === 'delayDays' || id === 'workload' ? 'center' : undefined } }, columnLabel(id)),
                   id === 'plannedDate' && React.createElement('button', {
                     className: 'tl-sort-btn' + (sort !== 'none' ? ' tl-sort-btn--active' : ''),
                     title: t('sort.cycle'),
