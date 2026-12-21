@@ -1,6 +1,6 @@
 {
   "name": "dsh-cctask",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "Task ledger (任务台账) panel for DeepSeek Harness: 18-field tree, task reminders, dashboard, GitLab team sync and in-panel chat assistant.",
   "exports": {

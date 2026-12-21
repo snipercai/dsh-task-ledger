@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
+### Changed
+
+- 更新安装与 npm 发布文档：明确本机 npm 配置镜像源时，登录与发布需显式指定官方源 `--registry=https://registry.npmjs.org/`，并同步当前版本与已验证的发布状态说明。
+
 ## [0.4.0] - 2026-12-21
 
 ### Changed
