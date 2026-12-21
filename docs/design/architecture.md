@@ -2,7 +2,7 @@
 
 ## 架构概览
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）的客户端插件。它不提供后端服务，而是通过 DSH 的槽位系统挂载到宿主界面，使用浏览器 IndexedDB 保存任务数据。
+`dsh-cctask` 是 DeepSeek Harness（DSH）的客户端插件。它不提供后端服务，而是通过 DSH 的槽位系统挂载到宿主界面，使用浏览器 IndexedDB 保存任务数据。
 
 设计目标：
 

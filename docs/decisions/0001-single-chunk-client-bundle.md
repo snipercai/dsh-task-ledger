@@ -6,7 +6,7 @@
 
 ## 1. 背景与问题
 
-`dsh-task-ledger` 作为 DeepSeek Harness（DSH）客户端插件，由宿主通过 `window.__ModuleLoader__` 加载。需要确定客户端源码如何打包、哪些依赖由宿主提供、产物如何分发。
+`dsh-cctask`（原包名 `dsh-task-ledger`）作为 DeepSeek Harness（DSH）客户端插件，由宿主通过 `window.__ModuleLoader__` 加载。需要确定客户端源码如何打包、哪些依赖由宿主提供、产物如何分发。
 
 ## 2. 约束条件
 
@@ -24,7 +24,7 @@
 ## 4. 最终决策
 
 - 使用 esbuild 将 `src/client/index.ts` 打包为单个 CJS 文件 `lib/client.js`。
-- 产物以 `window.__ModuleLoader__.load({ id: 'dsh-task-ledger', factory: function (require) { ... } })` 包装，`id` 固定为 `dsh-task-ledger`。
+- 产物以 `window.__ModuleLoader__.load({ id: 'dsh-cctask', factory: function (require) { ... } })` 包装，`id` 固定为当前包名 `dsh-cctask`（原为 `dsh-task-ledger`）。
 - `react`、`react/*`、`react-dom`、`react-dom/*`、`cordis`、`cordis/*`、`@deepseek-ai/*` 设为 `external`，不打包进产物。
 - `lib/client.js` 作为构建产物随仓库提交，`node build.mjs` 为唯一构建命令。
 

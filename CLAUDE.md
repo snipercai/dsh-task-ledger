@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供顶部提醒栏、18 字段树形任务台账（含高级筛选）、待办提醒、看板、GitLab 多人同步与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据存于浏览器 IndexedDB（Dexie），无后端服务；启用同步后按用户配置读写 GitLab 仓库中的 JSON。
+`dsh-cctask` 是 DeepSeek Harness（DSH）客户端插件「任务台账」：在左侧栏注册入口，在 `main` 槽位提供顶部提醒栏、18 字段树形任务台账（含高级筛选）、待办提醒、看板、GitLab 多人同步与底部对话助手（支持语音、会话级模型选择、附件拖拽上传与 `/` 技能联想）。数据存于浏览器 IndexedDB（Dexie），无后端服务；启用同步后按用户配置读写 GitLab 仓库中的 JSON。插件包名、组合包名与客户端模块 ID 为 `dsh-cctask`；浏览器本地存储键与 IndexedDB 数据库名仍沿用 `dsh-task-ledger` 前缀以兼容已有数据。
 
 ## 技术栈
 

@@ -4,8 +4,11 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 ### Changed
 
+- 插件包名、组合包名与客户端模块 ID 由 `dsh-task-ledger` 更名为 `dsh-cctask`，避免插件市场名称冲突；`package.json` 移除 `private` 以允许发布 npm 包。浏览器 IndexedDB 数据库名（`dsh-task-ledger`）与 localStorage 键前缀（`dsh-task-ledger:*`）保持不变，已有数据不受影响。
 - 主面板四个 Tab 改为浏览器标签页样式：圆角页签、选中项与下方内容区连通并高亮。
 - README 明确运行环境要求：Node.js >= 18.0.0、pnpm >= 10.26.0（依据 `esbuild` 0.24.x `engines`、`pnpm-lock.yaml` 的 `lockfileVersion 9.0` 与 `pnpm-workspace.yaml` 的 `allowBuilds` 字段）。
 - 修复台账列宽合计小于容器宽度时，拖拽任一列会同时挤压其他列的问题：表格不再用 `min-width: 100%` 撑满，宽度严格等于可见列宽合计，拖拽只调整当前列（右侧留白）。
@@ -24,6 +27,7 @@
 
 ### Added
 
+- 新增部署文档 `docs/deployment/deployment-guide.md`（及目录说明 `docs/deployment/README.md`）：说明插件市场、npm 命令行、本地目录与 tarball 安装步骤，以及发布 npm 包的完整步骤与验证限制。
 - 主面板 Tab 栏上方新增顶部提醒栏：第一行展示今日待办数量、本周待办数量与延期任务数量（与待办提醒页同口径），行最右侧显示当日日期（`YYYY年MM月DD日 星期W`）及本周周一至周日 7 天日历，当日高亮显示；第二行展示今日考勤打卡、本周任务录入、本周站会周报、下周重点梳理与下周议题收集共 7 个按钮；待办状态黄色、已完成状态绿色，点击双向切换，状态存 localStorage（`dsh-task-ledger:reminder-checks`）并按自然日 / 本周一自动重置。
 - 待办提醒「本周已完成」分区在任务数量后显示「工时总计 XX 小时」，汇总该分区叶子任务工时。
 - 任务台账与待办提醒表格的横向滚动条始终显示，并在表格内容右侧预留 240px 空白，可继续右滑显示空白区域，便于调整最后一列宽度。
