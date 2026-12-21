@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-`dsh-task-ledger` 是 DeepSeek Harness（DSH）客户端插件「任务台账」，TypeScript + React 18 纯客户端，esbuild 打包为单 chunk，数据默认存于浏览器 IndexedDB（Dexie），无后端服务。详见 [README.md](README.md)。
+`dsh-cctask` 是 DeepSeek Harness（DSH）客户端插件「任务台账」，TypeScript + React 18 纯客户端，esbuild 打包为单 chunk，数据默认存于浏览器 IndexedDB（Dexie），无后端服务。详见 [README.md](README.md)。
 
 ## 权威规范
 

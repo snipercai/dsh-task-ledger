@@ -1,6 +1,6 @@
-# dsh-task-ledger
+# dsh-cctask
 
-DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左侧栏入口与主面板，提供 18 字段树形任务台账、待办提醒、看板与 GitLab 多人同步，数据存于浏览器 IndexedDB（Dexie）。
+DeepSeek Harness 客户端插件「任务台账」（npm 包名 `dsh-cctask`）：通过原生槽位注册左侧栏入口与主面板，提供 18 字段树形任务台账、待办提醒、看板与 GitLab 多人同步，数据存于浏览器 IndexedDB（Dexie）。
 
 ## 技术栈
 
@@ -17,7 +17,14 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 
 ## 安装
 
-在 Harness 的 **Plugins** → **Add plugin** 中安装本目录，或使用 `dsh plugin add <本目录>`。
+任选一种方式安装：
+
+1. **插件市场**：在 Harness 的 **Plugins → Discover** 中搜索 `dsh-cctask` 并点击安装（需已配置包含该包的索引源）。
+2. **npm 命令行**：执行 `dsh plugin add dsh-cctask`；指定 profile 时执行 `dsh plugin --profile <profile-name> add dsh-cctask`。
+3. **本地目录**：在仓库根目录执行 `dsh plugin add .`。
+4. **离线 tarball**：执行 `node build.mjs && pnpm pack` 生成 `dsh-cctask-<version>.tgz`，再执行 `dsh plugin add ./dsh-cctask-<version>.tgz`。
+
+安装完成后点击左侧栏「任务台账」入口即可使用。完整安装、卸载、升级与 npm 发布步骤见 [docs/deployment/deployment-guide.md](docs/deployment/deployment-guide.md)。
 
 ## 功能
 
@@ -60,6 +67,7 @@ DeepSeek Harness 客户端插件「任务台账」：通过原生槽位注册左
 │   ├── design/             # 架构、安全设计、specs 功能规格
 │   ├── development/        # 开发与验证笔记
 │   ├── testing/            # 测试说明（自动化测试尚未接入）
+│   ├── deployment/         # 安装与 npm 发布指南
 │   ├── decisions/          # 技术决策记录（ADR）
 │   └── ai/                 # AI 研发规范
 ├── tests/                  # 自动化测试目录（当前仅目录说明）
@@ -104,4 +112,5 @@ git push gitlab main:main
 - [技术决策记录](docs/decisions/README.md)
 - [功能规格](docs/design/specs/README.md)
 - [测试说明](docs/testing/README.md)
+- [安装与 npm 发布指南](docs/deployment/deployment-guide.md)
 - [变更记录](CHANGELOG.md)

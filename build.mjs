@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 const entry = 'src/client/index.ts';
 const outfile = 'lib/client.js';
-const moduleId = 'dsh-task-ledger';
+const moduleId = 'dsh-cctask';
 
 const result = await build({
   entryPoints: [entry],

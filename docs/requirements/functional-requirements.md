@@ -143,7 +143,7 @@
 
 ## 数据与限制
 
-- 数据存储于浏览器 IndexedDB（数据库名 `dsh-task-ledger`），插件停用或关闭 Tab 不删除数据。
+- 数据存储于浏览器 IndexedDB（数据库名 `dsh-task-ledger`），插件停用或关闭 Tab 不删除数据。插件包名已由 `dsh-task-ledger` 更名为 `dsh-cctask`，数据库名与 localStorage 键前缀保持不变以兼容已有数据。
 - 状态枚举在存储中始终为中文数据值，展示时随界面语言翻译；未翻译语言回落英文。
 - 导出范围为最终命中集合：快速搜索与高级筛选的交集（不含灰显祖先行）。
 - 高级筛选条件保存在浏览器 localStorage（键 `dsh-task-ledger:filter`），不写入 IndexedDB。
