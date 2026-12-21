@@ -7,13 +7,24 @@ export const CSS = `
   display: flex; flex-direction: column; height: 100%; overflow: hidden;
   background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
 }
-.tl-tabs { display: flex; gap: 2px; padding: 6px 12px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); flex-wrap: wrap; }
+.tl-tabs { display: flex; align-items: flex-end; gap: 4px; padding: 8px 12px 0; background: var(--dsw-alias-bg-layer-1); border-bottom: 1px solid var(--dsw-alias-border-l1); flex-wrap: wrap; }
 .tl-tab {
-  padding: 7px 14px; border: none; background: transparent; cursor: pointer;
-  color: var(--dsw-alias-label-secondary); border-radius: 6px 6px 0 0; font-size: 13px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  padding: 7px 16px; border: 1px solid transparent; border-radius: 8px 8px 0 0;
+  background: transparent; cursor: pointer; color: var(--dsw-alias-label-secondary);
+  font-size: 13px; line-height: 1.4;
+  transition: background-color .12s ease, color .12s ease, border-color .12s ease;
 }
-.tl-tab:hover { color: var(--dsw-alias-label-primary); }
-.tl-tab--active { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); }
+.tl-tab:hover { background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 70%, transparent); color: var(--dsw-alias-label-primary); }
+.tl-tab--active {
+  z-index: 1; background: var(--dsw-alias-bg-base);
+  border-color: color-mix(in srgb, var(--dsw-alias-border-l2) 82%, var(--dsw-alias-label-secondary));
+  border-bottom-color: transparent; color: var(--dsw-alias-label-primary); font-weight: 600;
+}
+.tl-tab--active::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: var(--dsw-alias-bg-base);
+}
 .tl-toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px; align-items: center; border-bottom: 1px solid var(--dsw-alias-border-l1); }
 .tl-grow { flex: 1; }
 .tl-btn {
@@ -334,6 +345,26 @@ table.tl-import-table { border-collapse: separate; border-spacing: 0; font-size:
 }
 .tl-reminder-title--delayed { color: var(--dsw-alias-state-error-primary); }
 .tl-reminder-count { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-secondary); }
+.tl-reminder-bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); }
+.tl-reminder-bar-row { display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+.tl-reminder-bar-row--stats { gap: 18px; }
+.tl-reminder-stat { display: inline-flex; align-items: baseline; gap: 6px; flex: none; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.tl-reminder-stat-value { font-size: 16px; line-height: 1; font-weight: 600; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
+.tl-reminder-stat-value--danger { color: var(--dsw-alias-state-error-primary); }
+.tl-reminder-date-block { flex: none; margin-left: auto; margin-right: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.tl-reminder-date { font-size: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-reminder-week { display: flex; gap: 4px; }
+.tl-reminder-day { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 32px; padding: 3px 0; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; background: var(--dsw-alias-bg-layer-1); box-sizing: border-box; }
+.tl-reminder-day-label { font-size: 10px; line-height: 1.2; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.tl-reminder-day-num { font-size: 12px; line-height: 1.2; font-weight: 600; color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
+.tl-reminder-day--today { border-color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent); }
+.tl-reminder-day--today .tl-reminder-day-label,
+.tl-reminder-day--today .tl-reminder-day-num { color: var(--dsw-alias-brand-primary); }
+.tl-reminder-group { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.tl-reminder-group-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-secondary); }
+.tl-reminder-check { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 3px 8px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; line-height: 1.4; cursor: pointer; background: var(--dsw-alias-bg-layer-1); transition: background-color .12s ease, border-color .12s ease; }
+.tl-reminder-check--pending { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, transparent); }
+.tl-reminder-check--done { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 32%, transparent); }
 `;
 
 export function injectStyles(): void {

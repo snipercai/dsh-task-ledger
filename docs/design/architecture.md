@@ -25,6 +25,7 @@ flowchart TB
   subgraph CLIENT["lib/client.js（单 chunk）"]
     ENTRY["src/client/index.ts"]
     ROOT["WorkbenchRoot"]
+    REMINDERBAR["ReminderBar"]
     LEDGER["TaskLedgerView"]
     REMINDER["ReminderView"]
     DASH["DashboardView"]
@@ -39,7 +40,7 @@ flowchart TB
 
   subgraph STORAGE["浏览器存储与第三方库"]
     IDB[("IndexedDB<br/>dsh-task-ledger（tasks + sync）")]
-    LS[("localStorage<br/>同步配置 / 列偏好 / 筛选条件 / 自定义选项 / 日志")]
+    LS[("localStorage<br/>同步配置 / 列偏好 / 筛选条件 / 自定义选项 / 提醒栏状态 / 日志")]
     ECH["ECharts"]
     XLSX["xlsx"]
   end
@@ -53,6 +54,7 @@ flowchart TB
   ENTRY -->|ctx.slots.register| SLOTS
   ENTRY -.->|ctx.inject 动态获取| LOCALE
   SLOTS --> ROOT
+  ROOT --> REMINDERBAR
   ROOT --> LEDGER
   ROOT --> REMINDER
   ROOT --> DASH
@@ -67,6 +69,8 @@ flowchart TB
   LEDGER --> COMPUTE
   LEDGER --> FILTER
   FILTER --> COMPUTE
+  REMINDERBAR --> DB
+  REMINDERBAR --> LS
   REMINDER --> DB
   LEDGER --> DB
   DASH --> COMPUTE
@@ -86,7 +90,8 @@ flowchart TB
 | `index.js` | Host 半边入口，当前为空实现 | 无 |
 | `cordis.patch.yml` | 声明插件注入 `task-ledger` | 宿主加载 |
 | `src/client/index.ts` | 安装日志与 i18n，注册 `sidebar.panellist` 与 `main` 槽位 | → 视图、i18n、logger |
-| `views/WorkbenchRoot.tsx` | 顶层 Tab 容器，挂载台账 / 提醒 / 同步 / 看板四个视图、底部对话区与错误边界 | → 各视图、LedgerChatPanel |
+| `views/WorkbenchRoot.tsx` | 顶层容器：Tab 栏上方挂载顶部提醒栏，Tab 容器挂载台账 / 提醒 / 同步 / 看板四个视图、底部对话区与错误边界 | → ReminderBar、各视图、LedgerChatPanel |
+| `views/ReminderBar.tsx` | 顶部提醒栏：统计今日 / 本周 / 延期数量，提供 5 组共 7 个打卡/提醒按钮；状态存 localStorage 并按天 / 周自动重置 | → db、compute、hooks、i18n |
 | `views/TaskLedgerView.tsx` | 台账主表格：搜索快速过滤、任务类型排序、计划完成列头排序、高级筛选、行内编辑（状态改「已完成」时弹框补填实际完成与工时）、批量操作、页面设置（列显隐与冻结列、类型排序、字号、行高、页面缩放） | → db、compute、filter、options、import/export、store |
 | `views/FilterPanel.tsx` | 高级筛选面板：条件/条件组编辑、且/或切换、同组拖动排序、实时匹配统计 | → filter |
 | `views/ReminderView.tsx` | 待办提醒：本周 / 下周 / 已延期 / 本周已完成叶子任务聚合（默认按计划完成日期升序，各分区列头排序独立），页面设置（列显隐与冻结列、类型排序、字号、行高、页面缩放），行内编辑与新增子任务/编辑抽屉（复用台账的行内编辑组件与完成弹窗） | → db、compute、options、store |
@@ -138,6 +143,12 @@ flowchart TB
 3. 宿主将 `WorkbenchRoot` 渲染到 `main` 槽位，`PanelIcon` 渲染到侧栏。
 4. `useLiveQuery` 订阅 `db.tasks`，数据变化自动触发重新渲染。
 5. `deriveAll` 计算 `isLeaf` / `isDelayed` / `delayDays`，并将父节点 `workload` 替换为全部后代叶子工时之和，供各视图使用。
+
+### 顶部提醒栏
+
+1. `WorkbenchRoot` 在 Tab 栏上方常驻渲染 `ReminderBar`，所有 Tab 可见。
+2. `ReminderBar` 通过 `useLiveQuery` 订阅 `db.tasks`，结合 `useToday()` 与 `deriveAll(records, today)` 计算今日 / 本周 / 延期任务数量；统计范围与待办提醒页一致（仅叶子任务、未完成状态，本周排除已延期任务）。
+3. 打卡/提醒状态存 localStorage `dsh-task-ledger:reminder-checks`，记录 `date` 与周一日期 `weekStart`；日期或周切换时按旧键判定为过期并回到待办状态，不写 Dexie、不参与同步与导出。
 
 ### 筛选
 
