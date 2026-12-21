@@ -7,6 +7,7 @@ import { DashboardView } from './DashboardView';
 import { SyncView } from './SyncView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LedgerChatPanel } from './LedgerChatPanel';
+import { ReminderBar } from './ReminderBar';
 
 interface AiServices {
   sessions?: any;
@@ -59,6 +60,7 @@ export function WorkbenchRoot(props: Props) {
 
   return React.createElement('div', { className: 'tl-root' },
     React.createElement('style', null, CSS),
+    React.createElement(ReminderBar, { t }),
     React.createElement('div', { className: 'tl-tabs' },
       tabs.map(([key, label]) => React.createElement('button', {
         key,
