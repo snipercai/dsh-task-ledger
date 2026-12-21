@@ -73,12 +73,12 @@ node build.mjs
 pnpm pack
 ```
 
-生成 `dsh-cctask-<version>.tgz`（当前版本 `0.4.0` 对应 `dsh-cctask-0.4.0.tgz`）。
+生成 `dsh-cctask-<version>.tgz`（当前版本 `0.4.1` 对应 `dsh-cctask-0.4.1.tgz`）。
 
 2. 安装：
 
 ```sh
-dsh plugin add ./dsh-cctask-0.3.0.tgz
+dsh plugin add ./dsh-cctask-0.4.1.tgz
 ```
 
 ### 2.5 验证安装与卸载
@@ -91,10 +91,10 @@ dsh plugin add ./dsh-cctask-0.3.0.tgz
 
 ### 3.1 发布前检查
 
-- `package.json` 中 `name` 为 `dsh-cctask`、`version` 符合 SemVer（当前 `0.4.0`），且未设置 `"private": true`。
+- `package.json` 中 `name` 为 `dsh-cctask`、`version` 符合 SemVer（当前 `0.4.1`），且未设置 `"private": true`。
 - `files` 包含 `index.js`、`lib/client.js`、`cordis.patch.yml`、`locale/*.json`、`docs`、`icon.svg`；`README.md` 与 `package.json` 由 npm 自动包含。
 - `peerDependencies` 声明 `@deepseek-ai/dsh` 版本范围；未声明 `engines.dsh` 时，DSH 按该 peer 范围检查兼容性。
-- 已确认 npm 上 `dsh-cctask` 名称可用（本指南编写时查询 npm 公共源返回 404，名称未被占用；发布前可再次确认）。
+- 已确认 npm 官方源上 `dsh-cctask` 包可发布且归属于当前维护者（可用 `npm view dsh-cctask version --registry=https://registry.npmjs.org/` 查看当前版本；首次发布前查询返回 404，名称可用）。
 
 ### 3.2 构建与本地校验
 
@@ -111,33 +111,31 @@ npm pack --dry-run
 
 ### 3.3 登录 npm
 
-```sh
-npm login
-```
-
-或使用具有发布权限的 npm Token 配置 `~/.npmrc`（不要把令牌写入仓库或文档）。如使用内部镜像源，需确认该源允许发布，或切回官方源：
+如果本机 npm 已配置内部镜像源，登录与发布时需显式指定官方源 `--registry=https://registry.npmjs.org/`：
 
 ```sh
-npm config set registry https://registry.npmjs.org/
+npm login --registry=https://registry.npmjs.org/
 ```
 
-（按团队环境调整；该项未实际执行验证。）
+或使用具有发布权限的 npm Token 配置 `~/.npmrc`（不要把令牌写入仓库或文档）。若使用 Token，可将其配置到官方源对应的认证项，或发布时通过 `--registry` 指定官方源。
+
+> 不建议为发布永久修改全局 `registry`；使用命令行 `--registry` 参数即可，避免影响日常依赖安装所使用的镜像源。
 
 ### 3.4 发布
 
 ```sh
-npm publish
+npm publish --registry=https://registry.npmjs.org/
 ```
 
 - `dsh-cctask` 为非作用域公共包，默认公开发布。
 - 发布前若修改了源码，必须先执行 `node build.mjs`，确保上传的 `lib/client.js` 为最新产物。
-- 首次发布后可通过 `npm view dsh-cctask version` 确认版本；用户随后可执行 `dsh plugin add dsh-cctask` 安装。
+- 首次发布后可通过 `npm view dsh-cctask version --registry=https://registry.npmjs.org/` 确认版本；用户随后可执行 `dsh plugin add dsh-cctask` 安装。
 
 ### 3.5 后续版本发布
 
 1. 更新 `package.json` 的 `version`（遵循 SemVer）与 [CHANGELOG.md](../../CHANGELOG.md)。
 2. 执行 `node build.mjs` 重新构建并提交 `lib/client.js`。
-3. 执行 `npm publish`。
+3. 执行 `npm publish --registry=https://registry.npmjs.org/`。
 4. 若维护插件市场索引，按新版本更新索引条目（版本号、`publishTimestamp`、`source` 等）。
 
 ### 3.6 撤回与回滚
@@ -147,7 +145,7 @@ npm publish
 
 ## 4. 验证限制与注意事项
 
-- 本指南编写时已执行 `node build.mjs` 与 `npm pack --dry-run`；未实际执行 `npm publish`，也未在 DSH 宿主中验证插件市场安装、命令行安装与卸载。
+- 本指南编写时已执行 `node build.mjs`、`npm pack --dry-run` 与 `npm publish --registry=https://registry.npmjs.org/`（已发布 `dsh-cctask@0.4.0` 与 `0.4.1`）；尚未在 DSH 宿主中验证插件市场安装、命令行安装与卸载。
 - 插件安装和运行要求 DSH 版本满足 `peerDependencies`（`>=0.2.2-rc.5`）；版本不兼容时 DSH 会拒绝或要求显式豁免。
 - 请勿在文档、提交或日志中写入 npm Token、GitLab PAT 等敏感信息。
 
